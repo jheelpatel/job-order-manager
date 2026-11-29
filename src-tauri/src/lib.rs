@@ -1,0 +1,106 @@
+mod db;
+
+use db::{ImportResult, JobOrder, NextNumbers};
+use rusqlite::Connection;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+struct AppState {
+    db: Mutex<Connection>,
+}
+
+#[tauri::command]
+fn list_jobs(
+    state: State<'_, AppState>,
+    search: Option<String>,
+    job_status: Option<String>,
+    bill_status: Option<String>,
+) -> Result<Vec<JobOrder>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::list_jobs(&conn, search, job_status, bill_status).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_job(state: State<'_, AppState>, job: JobOrder) -> Result<i64, String> {
+    let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::create_job(&mut conn, &job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn update_job_status(
+    state: State<'_, AppState>,
+    id: i64,
+    job_status: String,
+    bill_status: String,
+    bill_no: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_job(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_job(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_clients(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::list_clients(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn find_previous_job(
+    state: State<'_, AppState>,
+    job_no: String,
+    pro_code: String,
+    party_name: String,
+    job_name: String,
+    before_date: String,
+) -> Result<Option<JobOrder>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::find_previous_job(&conn, &job_no, &pro_code, &party_name, &job_name, &before_date)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_next_numbers(state: State<'_, AppState>) -> Result<NextNumbers, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::get_next_numbers(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn import_backup(state: State<'_, AppState>, jobs: Vec<JobOrder>) -> Result<ImportResult, String> {
+    let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::import_jobs(&mut conn, &jobs).map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("failed to resolve app data dir");
+            let db_path = data_dir.join("job_orders.db");
+            let conn = db::init_db(&db_path).expect("failed to initialize SQLite database");
+            app.manage(AppState {
+                db: Mutex::new(conn),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_jobs,
+            create_job,
+            update_job_status,
+            delete_job,
+            list_clients,
+            find_previous_job,
+            get_next_numbers,
+            import_backup
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
