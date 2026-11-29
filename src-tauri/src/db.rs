@@ -465,12 +465,95 @@ pub fn update_job_status(
     job_status: &str,
     bill_status: &str,
     bill_no: &str,
+    bill_date: &str,
 ) -> Result<()> {
     conn.execute(
-        "UPDATE job_orders SET job_status = ?1, bill_status = ?2, bill_no = ?3 WHERE id = ?4",
-        params![job_status, bill_status, bill_no, id],
+        "UPDATE job_orders SET job_status = ?1, bill_status = ?2, bill_no = ?3, bill_date = ?4 WHERE id = ?5",
+        params![job_status, bill_status, bill_no, bill_date, id],
     )?;
     Ok(())
+}
+
+/// Lists all orders falling within an Indian Financial Year (Apr 1 of `fy_start_year` to Mar 31 of `fy_start_year + 1`).
+/// Uses `bill_date` when present, otherwise falls back to `order_date`.
+pub fn list_jobs_by_fy(
+    conn: &Connection,
+    fy_start_year: i32,
+    bill_status: Option<String>,
+    party_filter: Option<String>,
+) -> Result<Vec<JobOrder>> {
+    let start_date = format!("{:04}-04-01", fy_start_year);
+    let end_date = format!("{:04}-03-31", fy_start_year + 1);
+    let bs = bill_status.unwrap_or_else(|| "ALL".to_string());
+    let q = party_filter.unwrap_or_default().trim().to_lowercase();
+    let like_pattern = format!("%{}%", q);
+
+    let mut stmt = conn.prepare(
+        "SELECT
+            j.id, j.job_no, j.order_date, j.month, j.serial_no, j.pro_code,
+            j.req_qty, c.party_name, j.job_name, j.color_spec, j.sp_color,
+            j.material_name, j.gsm, j.paper_rate, j.prev_paper_rate, j.paper_supplier,
+            j.sheets, j.part, j.print_qty, j.ups, j.material_size_lw, j.job_size_lw,
+            j.corrugation_size, j.corrugation_gsm, j.reel_decal, j.remarks,
+            j.job_status, j.bill_status, j.bill_no, j.bill_date,
+            j.final_supply, j.supply_rate, j.prev_supply_rate
+         FROM job_orders j
+         INNER JOIN clients c ON c.id = j.client_id
+         WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
+           AND COALESCE(NULLIF(j.bill_date, ''), j.order_date) <= ?2
+           AND (?3 = 'ALL' OR j.bill_status = ?3)
+           AND (?4 = '' OR LOWER(c.party_name) LIKE ?5 OR LOWER(j.bill_no) LIKE ?5)
+         ORDER BY COALESCE(NULLIF(j.bill_date, ''), j.order_date) DESC, j.id DESC",
+    )?;
+
+    let rows = stmt.query_map(params![start_date, end_date, bs, q, like_pattern], |r| {
+        Ok(JobOrder {
+            id: Some(r.get(0)?),
+            job_no: r.get(1)?,
+            order_date: r.get(2)?,
+            month: r.get(3)?,
+            serial_no: r.get(4)?,
+            pro_code: r.get(5)?,
+            req_qty: r.get(6)?,
+            party_name: r.get(7)?,
+            job_name: r.get(8)?,
+            color_spec: r.get(9)?,
+            sp_color: r.get(10)?,
+            material_name: r.get(11)?,
+            gsm: r.get(12)?,
+            paper_rate: r.get(13)?,
+            prev_paper_rate: r.get(14)?,
+            paper_supplier: r.get(15)?,
+            sheets: r.get(16)?,
+            part: r.get(17)?,
+            print_qty: r.get(18)?,
+            ups: r.get(19)?,
+            material_size_lw: r.get(20)?,
+            job_size_lw: r.get(21)?,
+            corrugation_size: r.get(22)?,
+            corrugation_gsm: r.get(23)?,
+            reel_decal: r.get(24)?,
+            remarks: r.get(25)?,
+            job_status: r.get(26)?,
+            bill_status: r.get(27)?,
+            bill_no: r.get(28)?,
+            bill_date: r.get(29)?,
+            final_supply: r.get(30)?,
+            supply_rate: r.get(31)?,
+            prev_supply_rate: r.get(32)?,
+            processes: Vec::new(),
+        })
+    })?;
+
+    let mut jobs = Vec::new();
+    for item in rows {
+        let mut job = item?;
+        if let Some(id) = job.id {
+            job.processes = load_processes(conn, id)?;
+        }
+        jobs.push(job);
+    }
+    Ok(jobs)
 }
 
 pub fn delete_job(conn: &Connection, id: i64) -> Result<()> {

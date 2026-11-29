@@ -147,14 +147,50 @@ export const api = {
     return nextId;
   },
 
-  async updateJobStatus(id: number, jobStatus: string, billStatus: string, billNo: string): Promise<void> {
+  async updateJobStatus(
+    id: number,
+    jobStatus: string,
+    billStatus: string,
+    billNo: string,
+    billDate: string
+  ): Promise<void> {
     if (isTauriRuntime()) {
-      return invoke<void>("update_job_status", { id, jobStatus, billStatus, billNo });
+      return invoke<void>("update_job_status", { id, jobStatus, billStatus, billNo, billDate });
     }
     const all = readLocalJobs().map((j) =>
-      j.id === id ? { ...j, jobStatus, billStatus, billNo } : j
+      j.id === id ? { ...j, jobStatus, billStatus, billNo, billDate } : j
     );
     writeLocalJobs(all);
+  },
+
+  async listJobsByFy(
+    fyStartYear: number,
+    billStatus = "ALL",
+    partyFilter = ""
+  ): Promise<JobOrder[]> {
+    if (isTauriRuntime()) {
+      return invoke<JobOrder[]>("list_jobs_by_fy", { fyStartYear, billStatus, partyFilter });
+    }
+    const startDate = `${String(fyStartYear).padStart(4, "0")}-04-01`;
+    const endDate = `${String(fyStartYear + 1).padStart(4, "0")}-03-31`;
+    const q = partyFilter.trim().toLowerCase();
+
+    return readLocalJobs()
+      .filter((j) => {
+        const effectiveDate = j.billDate?.trim() || j.orderDate;
+        const inFy = effectiveDate >= startDate && effectiveDate <= endDate;
+        const matchBill = billStatus === "ALL" || j.billStatus === billStatus;
+        const matchQ =
+          !q ||
+          j.partyName.toLowerCase().includes(q) ||
+          j.billNo.toLowerCase().includes(q);
+        return inFy && matchBill && matchQ;
+      })
+      .sort((a, b) => {
+        const da = a.billDate?.trim() || a.orderDate;
+        const db = b.billDate?.trim() || b.orderDate;
+        return db.localeCompare(da);
+      });
   },
 
   async deleteJob(id: number): Promise<void> {

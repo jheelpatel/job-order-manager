@@ -8,7 +8,7 @@ interface Props {
   onClose: () => void;
   onPrint: (job: JobOrder) => void;
   onClone: (job: JobOrder) => void;
-  onUpdateStatus: (id: number, jobStatus: string, billStatus: string, billNo: string) => Promise<void>;
+  onUpdateStatus: (id: number, jobStatus: string, billStatus: string, billNo: string, billDate: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
@@ -16,6 +16,7 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
   const [jobStatus, setJobStatus] = useState(job.jobStatus);
   const [billStatus, setBillStatus] = useState(job.billStatus);
   const [billNo, setBillNo] = useState(job.billNo);
+  const [billDate, setBillDate] = useState(job.billDate || "");
   const [saving, setSaving] = useState(false);
 
   const totalProc = jobProcessTotal(job);
@@ -25,7 +26,7 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
     if (!job.id) return;
     setSaving(true);
     try {
-      await onUpdateStatus(job.id, jobStatus, billStatus, billNo);
+      await onUpdateStatus(job.id, jobStatus, billStatus, billNo, billDate);
     } finally {
       setSaving(false);
     }
@@ -91,7 +92,7 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
                 <option value="Billed">Billed</option>
               </select>
             </div>
-            <div className="flex-1 min-w-[160px]">
+            <div className="flex-1 min-w-[140px]">
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill No.</label>
               <input
                 type="text"
@@ -99,6 +100,15 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
                 onChange={(e) => setBillNo(e.target.value)}
                 placeholder="e.g. INV-2026-901"
                 className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Date</label>
+              <input
+                type="date"
+                value={billDate}
+                onChange={(e) => setBillDate(e.target.value)}
+                className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
               />
             </div>
             <button

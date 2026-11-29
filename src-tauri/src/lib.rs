@@ -33,9 +33,22 @@ fn update_job_status(
     job_status: String,
     bill_status: String,
     bill_no: String,
+    bill_date: String,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no).map_err(|e| e.to_string())
+    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no, &bill_date)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_jobs_by_fy(
+    state: State<'_, AppState>,
+    fy_start_year: i32,
+    bill_status: Option<String>,
+    party_filter: Option<String>,
+) -> Result<Vec<JobOrder>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::list_jobs_by_fy(&conn, fy_start_year, bill_status, party_filter).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -93,6 +106,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_jobs,
+            list_jobs_by_fy,
             create_job,
             update_job_status,
             delete_job,

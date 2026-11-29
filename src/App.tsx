@@ -4,14 +4,16 @@ import type { JobOrder } from "./types";
 import { api } from "./lib/api";
 import { JobHistoryView } from "./components/JobHistoryView";
 import { NewJobForm, type FormMode } from "./components/NewJobForm";
+import { FyBillsView } from "./components/FyBillsView";
 import { JobDetailModal } from "./components/JobDetailModal";
 import { PrintJobOrderModal } from "./components/PrintJobOrderModal";
 
-type Tab = "history" | "new-job";
+type Tab = "history" | "fy-bills" | "new-job";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("history");
   const [formMode, setFormMode] = useState<FormMode>("new");
+  const [refreshTick, setRefreshTick] = useState(0);
   const [jobs, setJobs] = useState<JobOrder[]>([]);
   const [clients, setClients] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -88,10 +90,19 @@ export default function App() {
     showToast(`Repeating Job #${job.jobNo} with new Serial No. & previous rates pre-filled`);
   }
 
-  async function handleUpdateStatus(id: number, jobStatus: string, billStatus: string, billNo: string) {
-    await api.updateJobStatus(id, jobStatus, billStatus, billNo);
+  async function handleUpdateStatus(
+    id: number,
+    jobStatus: string,
+    billStatus: string,
+    billNo: string,
+    billDate: string
+  ) {
+    await api.updateJobStatus(id, jobStatus, billStatus, billNo, billDate);
     await refreshData();
-    setSelectedJob((prev) => (prev && prev.id === id ? { ...prev, jobStatus, billStatus, billNo } : prev));
+    setRefreshTick((t) => t + 1);
+    setSelectedJob((prev) =>
+      prev && prev.id === id ? { ...prev, jobStatus, billStatus, billNo, billDate } : prev
+    );
     showToast("Updated job & billing status");
   }
 
@@ -99,6 +110,7 @@ export default function App() {
     await api.deleteJob(id);
     setSelectedJob(null);
     await refreshData();
+    setRefreshTick((t) => t + 1);
     showToast("Deleted job order");
   }
 
@@ -131,6 +143,19 @@ export default function App() {
                 }`}
               >
                 Job History &amp; Search
+              </button>
+              <button
+                onClick={() => {
+                  setCloneSource(null);
+                  setTab("fy-bills");
+                }}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  tab === "fy-bills"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                FY Bills
               </button>
               <button
                 onClick={() => {
@@ -214,6 +239,12 @@ export default function App() {
             onViewJob={setSelectedJob}
             onPrintJob={setPrintJob}
             onCloneJob={handleClone}
+          />
+        ) : tab === "fy-bills" ? (
+          <FyBillsView
+            onViewJob={setSelectedJob}
+            onPrintJob={setPrintJob}
+            refreshTrigger={refreshTick}
           />
         ) : (
           <NewJobForm
