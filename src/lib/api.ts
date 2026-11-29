@@ -200,6 +200,18 @@ export const api = {
     writeLocalJobs(readLocalJobs().filter((j) => j.id !== id));
   },
 
+  async deleteJobs(ids: number[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    if (isTauriRuntime()) {
+      return invoke<number>("delete_jobs", { ids });
+    }
+    const idSet = new Set(ids);
+    const current = readLocalJobs();
+    const remaining = current.filter((j) => !j.id || !idSet.has(j.id));
+    writeLocalJobs(remaining);
+    return current.length - remaining.length;
+  },
+
   async listClients(): Promise<string[]> {
     if (isTauriRuntime()) {
       return invoke<string[]>("list_clients");

@@ -58,6 +58,12 @@ fn delete_job(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn delete_jobs(state: State<'_, AppState>, ids: Vec<i64>) -> Result<usize, String> {
+    let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_jobs(&mut conn, &ids).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn list_clients(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     db::list_clients(&conn).map_err(|e| e.to_string())
@@ -110,6 +116,7 @@ pub fn run() {
             create_job,
             update_job_status,
             delete_job,
+            delete_jobs,
             list_clients,
             find_previous_job,
             get_next_numbers,

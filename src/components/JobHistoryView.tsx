@@ -1,4 +1,5 @@
-import { Printer, Copy, Eye, Plus, Search, ArchiveRestore } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Printer, Copy, Eye, Plus, Search, ArchiveRestore, Trash2 } from "lucide-react";
 import type { JobOrder } from "../types";
 import { formatCurrency, jobProcessTotal } from "../lib/calc";
 
@@ -16,6 +17,7 @@ interface Props {
   onViewJob: (job: JobOrder) => void;
   onPrintJob: (job: JobOrder) => void;
   onCloneJob: (job: JobOrder) => void;
+  onRequestDelete: (jobsToDelete: JobOrder[]) => void;
 }
 
 function StatusBadge({ value }: { value: string }) {
@@ -46,7 +48,43 @@ export function JobHistoryView({
   onViewJob,
   onPrintJob,
   onCloneJob,
+  onRequestDelete,
 }: Props) {
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  // Clear selections that are no longer in the visible jobs list
+  useEffect(() => {
+    const visibleIds = new Set(jobs.map((j) => j.id).filter((id): id is number => id != null));
+    setSelectedIds((prev) => {
+      const next = new Set<number>();
+      prev.forEach((id) => {
+        if (visibleIds.has(id)) next.add(id);
+      });
+      return next.size === prev.size ? prev : next;
+    });
+  }, [jobs]);
+
+  const selectableJobs = jobs.filter((j) => j.id != null);
+  const allSelected = selectableJobs.length > 0 && selectableJobs.every((j) => selectedIds.has(j.id!));
+  const selectedJobs = selectableJobs.filter((j) => selectedIds.has(j.id!));
+
+  function toggleAll() {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(selectableJobs.map((j) => j.id!)));
+    }
+  }
+
+  function toggleOne(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const inProgressCount = jobs.filter((j) => j.jobStatus === "In Progress").length;
   const billPendingCount = jobs.filter((j) => j.billStatus === "Bill Pending").length;
 
@@ -166,88 +204,143 @@ export function JobHistoryView({
         )}
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedJobs.length > 0 && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-medium text-rose-900">
+            {selectedJobs.length} job {selectedJobs.length === 1 ? "order" : "orders"} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="px-3 py-1 rounded-md border border-rose-200 bg-white text-slate-700 font-medium hover:bg-slate-50 cursor-pointer"
+            >
+              Clear Selection
+            </button>
+            <button
+              onClick={() => onRequestDelete(selectedJobs)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedJobs.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Job History Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                <th className="py-3 px-4 font-semibold">Serial / Job / Pro Code</th>
-                <th className="py-3 px-4 font-semibold">Date</th>
-                <th className="py-3 px-4 font-semibold">Party Name (Client)</th>
-                <th className="py-3 px-4 font-semibold">Job Name &amp; Specs</th>
-                <th className="py-3 px-4 font-semibold text-right">Req. Qty</th>
-                <th className="py-3 px-4 font-semibold text-right">Process Cost</th>
-                <th className="py-3 px-4 font-semibold text-right">Supply Rate</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
+                <th className="py-3 pl-4 pr-2 w-9">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    aria-label="Select all job orders"
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                </th>
+                <th className="py-3 px-3 font-semibold">Serial / Job / Pro Code</th>
+                <th className="py-3 px-3 font-semibold">Date</th>
+                <th className="py-3 px-3 font-semibold">Party Name (Client)</th>
+                <th className="py-3 px-3 font-semibold">Job Name &amp; Specs</th>
+                <th className="py-3 px-3 font-semibold text-right">Req. Qty</th>
+                <th className="py-3 px-3 font-semibold text-right">Process Cost</th>
+                <th className="py-3 px-3 font-semibold text-right">Supply Rate</th>
+                <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-4 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {jobs.map((job) => (
-                <tr
-                  key={job.id ?? job.serialNo}
-                  onClick={() => onViewJob(job)}
-                  className="hover:bg-slate-50/80 transition cursor-pointer"
-                >
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <div className="font-bold font-mono tabular-nums text-slate-900">
-                      Sr. #{job.serialNo}
-                    </div>
-                    <div className="text-[11px] text-slate-500 font-mono">
-                      Job #{job.jobNo} {job.proCode ? `• Code ${job.proCode}` : ""}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 whitespace-nowrap tabular-nums text-slate-600">
-                    {job.orderDate}
-                  </td>
-                  <td className="py-3 px-4 font-medium text-slate-900">{job.partyName}</td>
-                  <td className="py-3 px-4">
-                    <div className="font-medium text-slate-900">{job.jobName}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {job.materialName.split(" ")[0]} • {job.gsm} GSM • {job.jobSizeLw} • {job.colorSpec}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-right tabular-nums text-slate-700">
-                    {Number(job.reqQty).toLocaleString("en-IN")}
-                  </td>
-                  <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900">
-                    {formatCurrency(jobProcessTotal(job))}
-                  </td>
-                  <td className="py-3 px-4 text-right tabular-nums text-slate-700">
-                    ₹{Number(job.supplyRate || 0).toFixed(2)}
-                  </td>
-                  <td className="py-3 px-4 space-y-1">
-                    <div><StatusBadge value={job.jobStatus} /></div>
-                    <div><StatusBadge value={job.billStatus} /></div>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        onClick={() => onViewJob(job)}
-                        title="View details"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> View
-                      </button>
-                      <button
-                        onClick={() => onPrintJob(job)}
-                        title="Print / Save as PDF"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
-                      >
-                        <Printer className="w-3.5 h-3.5" /> Print
-                      </button>
-                      <button
-                        onClick={() => onCloneJob(job)}
-                        title="Repeat order (keeps Job No., generates new Serial No.)"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Repeat
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {jobs.map((job) => {
+                const isSelected = job.id != null && selectedIds.has(job.id);
+                return (
+                  <tr
+                    key={job.id ?? job.serialNo}
+                    onClick={() => onViewJob(job)}
+                    className={`transition cursor-pointer ${
+                      isSelected ? "bg-indigo-50/50 hover:bg-indigo-50/80" : "hover:bg-slate-50/80"
+                    }`}
+                  >
+                    <td className="py-3 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
+                      {job.id != null && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleOne(job.id!)}
+                          aria-label={`Select order Sr. #${job.serialNo}`}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      )}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="font-bold font-mono tabular-nums text-slate-900">
+                        Sr. #{job.serialNo}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono">
+                        Job #{job.jobNo} {job.proCode ? `• Code ${job.proCode}` : ""}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap tabular-nums text-slate-600">
+                      {job.orderDate}
+                    </td>
+                    <td className="py-3 px-3 font-medium text-slate-900">{job.partyName}</td>
+                    <td className="py-3 px-3">
+                      <div className="font-medium text-slate-900">{job.jobName}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {job.materialName.split(" ")[0]} • {job.gsm} GSM • {job.jobSizeLw} • {job.colorSpec}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slate-700">
+                      {Number(job.reqQty).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-slate-900">
+                      {formatCurrency(jobProcessTotal(job))}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slate-700">
+                      ₹{Number(job.supplyRate || 0).toFixed(2)}
+                    </td>
+                    <td className="py-3 px-3 space-y-1">
+                      <div><StatusBadge value={job.jobStatus} /></div>
+                      <div><StatusBadge value={job.billStatus} /></div>
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => onViewJob(job)}
+                          title="View details"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> View
+                        </button>
+                        <button
+                          onClick={() => onPrintJob(job)}
+                          title="Print / Save as PDF"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5" /> Print
+                        </button>
+                        <button
+                          onClick={() => onCloneJob(job)}
+                          title="Repeat order (keeps Job No., generates new Serial No.)"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Repeat
+                        </button>
+                        <button
+                          onClick={() => onRequestDelete([job])}
+                          title="Delete job order"
+                          className="inline-flex items-center p-1.5 rounded-md border border-slate-200 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

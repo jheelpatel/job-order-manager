@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { Download, Upload, AlertTriangle } from "lucide-react";
 import type { JobOrder } from "./types";
 import { api } from "./lib/api";
 import { JobHistoryView } from "./components/JobHistoryView";
@@ -23,6 +23,8 @@ export default function App() {
   const [selectedJob, setSelectedJob] = useState<JobOrder | null>(null);
   const [printJob, setPrintJob] = useState<JobOrder | null>(null);
   const [cloneSource, setCloneSource] = useState<JobOrder | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<JobOrder[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -106,12 +108,22 @@ export default function App() {
     showToast("Updated job & billing status");
   }
 
-  async function handleDelete(id: number) {
-    await api.deleteJob(id);
-    setSelectedJob(null);
-    await refreshData();
-    setRefreshTick((t) => t + 1);
-    showToast("Deleted job order");
+  async function handleConfirmDelete() {
+    if (!pendingDelete || pendingDelete.length === 0) return;
+    const ids = pendingDelete.map((j) => j.id).filter((id): id is number => id != null);
+    if (ids.length === 0) return;
+
+    setDeleting(true);
+    try {
+      const count = await api.deleteJobs(ids);
+      setSelectedJob((prev) => (prev && prev.id != null && ids.includes(prev.id) ? null : prev));
+      setPendingDelete(null);
+      await refreshData();
+      setRefreshTick((t) => t + 1);
+      showToast(`Deleted ${count} job ${count === 1 ? "order" : "orders"}`);
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -240,6 +252,7 @@ export default function App() {
             onViewJob={setSelectedJob}
             onPrintJob={setPrintJob}
             onCloneJob={handleClone}
+            onRequestDelete={setPendingDelete}
           />
         ) : tab === "fy-bills" ? (
           <FyBillsView
@@ -281,13 +294,57 @@ export default function App() {
           }}
           onClone={handleClone}
           onUpdateStatus={handleUpdateStatus}
-          onDelete={handleDelete}
+          onDelete={async () => setPendingDelete([selectedJob])}
         />
       )}
 
       {/* A4 Print Preview Modal */}
       {printJob && (
         <PrintJobOrderModal job={printJob} onClose={() => setPrintJob(null)} />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {pendingDelete && pendingDelete.length > 0 && (
+        <div className="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {pendingDelete.length === 1
+                    ? `Delete Order Sr. #${pendingDelete[0].serialNo}?`
+                    : `Delete ${pendingDelete.length} Job Orders?`}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {pendingDelete.length === 1
+                    ? `This will permanently remove Job #${pendingDelete[0].jobNo} (${pendingDelete[0].partyName} — ${pendingDelete[0].jobName}) and its process ledger.`
+                    : `This will permanently remove ${pendingDelete.length} selected job orders and their process ledgers. This action cannot be undone.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+                className="px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? "Deleting..." : pendingDelete.length === 1 ? "Delete Order" : `Delete ${pendingDelete.length} Orders`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Toast Notification */}

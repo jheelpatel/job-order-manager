@@ -561,6 +561,16 @@ pub fn delete_job(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+pub fn delete_jobs(conn: &mut Connection, ids: &[i64]) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let mut deleted = 0usize;
+    for id in ids {
+        deleted += tx.execute("DELETE FROM job_orders WHERE id = ?1", params![id])?;
+    }
+    tx.commit()?;
+    Ok(deleted)
+}
+
 /// Finds the most recent older order matching by:
 /// 1. Exact job_no (strongest signal since repeat orders share job_no)
 /// 2. Exact pro_code (product code)
