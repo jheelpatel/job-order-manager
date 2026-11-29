@@ -302,34 +302,61 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {DEFAULT_PROCESSES.map((def) => {
-                    const match = job.processes.find((p) => p.processName === def.processName);
-                    return (
-                      <tr key={def.processName}>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontWeight: 600, fontSize: "11px" }}>
-                          {def.processName}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>
-                          {match?.supplier ?? ""}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "center", fontFamily: "monospace" }}>
-                          {match?.sizeLw ?? ""}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {match?.qty ?? ""}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {match?.rate != null ? Number(match.rate).toFixed(2) : ""}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                          {match?.amount ? Number(match.amount).toFixed(2) : ""}
-                        </td>
-                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "10px", textAlign: "right", color: "#4b5563" }}>
-                          {match?.prevRate ?? ""}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {[
+                    ...DEFAULT_PROCESSES.map((def) => {
+                      const match = job.processes.find((p) => p.processName === def.processName);
+                      return {
+                        key: def.processName,
+                        processName: def.processName,
+                        supplier: match?.supplier ?? "",
+                        sizeLw: match?.sizeLw ?? "",
+                        qty: match?.qty ?? null,
+                        rate: match?.rate ?? null,
+                        amount: match?.amount ?? 0,
+                        prevRate: match?.prevRate ?? "",
+                      };
+                    }),
+                    ...job.processes
+                      .filter(
+                        (p) =>
+                          p.processName.trim() !== "" &&
+                          !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
+                      )
+                      .map((p, idx) => ({
+                        key: `custom-${idx}-${p.processName}`,
+                        processName: p.processName,
+                        supplier: p.supplier ?? "",
+                        sizeLw: p.sizeLw ?? "",
+                        qty: p.qty ?? null,
+                        rate: p.rate ?? null,
+                        amount: p.amount ?? 0,
+                        prevRate: p.prevRate ?? "",
+                      })),
+                  ].map((row) => (
+                    <tr key={row.key}>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontWeight: 600, fontSize: "11px" }}>
+                        {row.processName}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>
+                        {row.supplier}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "center", fontFamily: "monospace" }}>
+                        {row.sizeLw}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                        {row.qty ?? ""}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                        {row.rate != null ? Number(row.rate).toFixed(2) : ""}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                        {row.amount ? Number(row.amount).toFixed(2) : ""}
+                      </td>
+                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "10px", textAlign: "right", color: "#4b5563" }}>
+                        {row.prevRate}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
                 <tfoot>
                   <tr>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sparkles, Save, RotateCcw, ArchiveRestore, PlusCircle } from "lucide-react";
+import { Sparkles, Save, RotateCcw, ArchiveRestore, PlusCircle, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import { calcProcessAmount, DEFAULT_PROCESSES, formatCurrency } from "../lib/calc";
@@ -95,17 +95,30 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
     corrugationGsm: src.corrugationGsm,
     supplyRate: src.supplyRate,
     prevSupplyRate: src.supplyRate ? `${src.supplyRate.toFixed(2)} (${shortDate})` : src.prevSupplyRate,
-    processes: DEFAULT_PROCESSES.map((def) => {
-      const match = src.processes.find((p) => p.processName === def.processName);
-      if (!match) return { ...def };
-      const p: JobProcess = {
-        ...match,
-        id: undefined,
-        prevRate: match.rate != null ? `${match.rate} (${shortDate})` : match.prevRate,
-      };
-      p.amount = calcProcessAmount(p);
-      return p;
-    }),
+    processes: [
+      ...DEFAULT_PROCESSES.map((def) => {
+        const match = src.processes.find((p) => p.processName === def.processName);
+        if (!match) return { ...def };
+        const p: JobProcess = {
+          ...match,
+          id: undefined,
+          prevRate: match.rate != null ? `${match.rate} (${shortDate})` : match.prevRate,
+        };
+        p.amount = calcProcessAmount(p);
+        return p;
+      }),
+      ...src.processes
+        .filter((p) => !DEFAULT_PROCESSES.some((d) => d.processName === p.processName))
+        .map((custom) => {
+          const p: JobProcess = {
+            ...custom,
+            id: undefined,
+            prevRate: custom.rate != null ? `${custom.rate} (${shortDate})` : custom.prevRate,
+          };
+          p.amount = calcProcessAmount(p);
+          return p;
+        }),
+    ],
   };
 }
 
@@ -186,6 +199,32 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
     });
   }
 
+  function addCustomProcess() {
+    setForm((prev) => ({
+      ...prev,
+      processes: [
+        ...prev.processes,
+        {
+          processName: "",
+          supplier: "",
+          sizeLw: prev.jobSizeLw || "",
+          calcMode: "unit",
+          qty: null,
+          rate: null,
+          amount: 0,
+          prevRate: "",
+        },
+      ],
+    }));
+  }
+
+  function removeProcess(idx: number) {
+    setForm((prev) => ({
+      ...prev,
+      processes: prev.processes.filter((_, i) => i !== idx),
+    }));
+  }
+
   async function handleReset() {
     const { nextJobNo, nextSerialNo } = await api.getNextNumbers();
     setSuggestedJobNo(nextJobNo);
@@ -208,7 +247,13 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
     setError("");
     setSaving(true);
     try {
-      await api.createJob(form);
+      const cleanedForm: JobOrder = {
+        ...form,
+        processes: form.processes.filter(
+          (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
+        ),
+      };
+      await api.createJob(cleanedForm);
       onSaved(form.serialNo, form.jobNo);
     } catch (err) {
       const msg = String(err);
@@ -619,11 +664,22 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
 
       {/* Section 3: Production Process & Outsource Rate Ledger */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            3. Production Process &amp; Outsource Rate Ledger
-          </h3>
-          <span className="text-xs text-slate-400">Update rates for this order — previous rates stay visible on the right</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              3. Production Process &amp; Outsource Rate Ledger
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              Update rates for this order — previous rates stay visible on the right
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={addCustomProcess}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Process
+          </button>
         </div>
 
         <div className="overflow-x-auto">
@@ -638,74 +694,102 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
                 <th className="py-2 px-1 font-semibold w-24 text-right">Rate</th>
                 <th className="py-2 px-2 font-semibold w-28 text-right">Amount</th>
                 <th className="py-2 pl-2 font-semibold w-36 text-right">Prev. Rate &amp; Date</th>
+                <th className="py-2 pl-1 w-8" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {form.processes.map((p, idx) => (
-                <tr key={p.processName}>
-                  <td className="py-1.5 pr-2 font-medium whitespace-nowrap text-slate-800">{p.processName}</td>
-                  <td className="py-1.5 px-1">
-                    <input
-                      type="text"
-                      value={p.supplier}
-                      onChange={(e) => updateProcess(idx, { supplier: e.target.value })}
-                      placeholder="Supplier"
-                      className="w-full px-2 py-1 rounded border border-slate-300 text-xs"
-                    />
-                  </td>
-                  <td className="py-1.5 px-1">
-                    <input
-                      type="text"
-                      value={p.sizeLw}
-                      onChange={(e) => updateProcess(idx, { sizeLw: e.target.value })}
-                      placeholder="L x W"
-                      className="w-full px-2 py-1 rounded border border-slate-300 text-xs font-mono"
-                    />
-                  </td>
-                  <td className="py-1.5 px-1">
-                    <select
-                      value={p.calcMode}
-                      onChange={(e) => updateProcess(idx, { calcMode: e.target.value as CalcMode })}
-                      className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-xs"
-                    >
-                      <option value="unit">Qty × Rate</option>
-                      <option value="sqin">Sq.In / 100</option>
-                      <option value="per1000">Per 1,000</option>
-                    </select>
-                  </td>
-                  <td className="py-1.5 px-1">
-                    <input
-                      type="number"
-                      value={p.qty ?? ""}
-                      onChange={(e) => updateProcess(idx, { qty: e.target.value === "" ? null : Number(e.target.value) })}
-                      placeholder="0"
-                      className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
-                    />
-                  </td>
-                  <td className="py-1.5 px-1">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={p.rate ?? ""}
-                      onChange={(e) => updateProcess(idx, { rate: e.target.value === "" ? null : Number(e.target.value) })}
-                      placeholder="0.00"
-                      className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
-                    />
-                  </td>
-                  <td className="py-1.5 px-2 text-right tabular-nums font-semibold text-slate-900">
-                    {p.amount.toFixed(2)}
-                  </td>
-                  <td className="py-1.5 pl-2">
-                    <input
-                      type="text"
-                      value={p.prevRate}
-                      onChange={(e) => updateProcess(idx, { prevRate: e.target.value })}
-                      placeholder="—"
-                      className="w-full px-2 py-1 rounded border border-slate-200 bg-slate-50 text-[11px] text-right text-slate-500"
-                    />
-                  </td>
-                </tr>
-              ))}
+              {form.processes.map((p, idx) => {
+                const isCustom = idx >= DEFAULT_PROCESSES.length;
+                return (
+                  <tr key={idx}>
+                    <td className="py-1.5 pr-2 font-medium whitespace-nowrap text-slate-800">
+                      {isCustom ? (
+                        <input
+                          type="text"
+                          value={p.processName}
+                          onChange={(e) => updateProcess(idx, { processName: e.target.value })}
+                          placeholder="e.g. Spot UV, Foil Stamping..."
+                          className="w-full min-w-[160px] px-2 py-1 rounded border border-indigo-300 text-xs font-medium"
+                        />
+                      ) : (
+                        p.processName
+                      )}
+                    </td>
+                    <td className="py-1.5 px-1">
+                      <input
+                        type="text"
+                        value={p.supplier}
+                        onChange={(e) => updateProcess(idx, { supplier: e.target.value })}
+                        placeholder="Supplier"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs"
+                      />
+                    </td>
+                    <td className="py-1.5 px-1">
+                      <input
+                        type="text"
+                        value={p.sizeLw}
+                        onChange={(e) => updateProcess(idx, { sizeLw: e.target.value })}
+                        placeholder="L x W"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs font-mono"
+                      />
+                    </td>
+                    <td className="py-1.5 px-1">
+                      <select
+                        value={p.calcMode}
+                        onChange={(e) => updateProcess(idx, { calcMode: e.target.value as CalcMode })}
+                        className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-xs"
+                      >
+                        <option value="unit">Qty × Rate</option>
+                        <option value="sqin">Sq.In / 100</option>
+                        <option value="per1000">Per 1,000</option>
+                      </select>
+                    </td>
+                    <td className="py-1.5 px-1">
+                      <input
+                        type="number"
+                        value={p.qty ?? ""}
+                        onChange={(e) => updateProcess(idx, { qty: e.target.value === "" ? null : Number(e.target.value) })}
+                        placeholder="0"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
+                      />
+                    </td>
+                    <td className="py-1.5 px-1">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={p.rate ?? ""}
+                        onChange={(e) => updateProcess(idx, { rate: e.target.value === "" ? null : Number(e.target.value) })}
+                        placeholder="0.00"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
+                      />
+                    </td>
+                    <td className="py-1.5 px-2 text-right tabular-nums font-semibold text-slate-900">
+                      {p.amount.toFixed(2)}
+                    </td>
+                    <td className="py-1.5 pl-2">
+                      <input
+                        type="text"
+                        value={p.prevRate}
+                        onChange={(e) => updateProcess(idx, { prevRate: e.target.value })}
+                        placeholder="—"
+                        className="w-full px-2 py-1 rounded border border-slate-200 bg-slate-50 text-[11px] text-right text-slate-500"
+                      />
+                    </td>
+                    <td className="py-1.5 pl-1 text-right">
+                      {isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => removeProcess(idx)}
+                          title="Remove process row"
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 font-bold">
@@ -715,7 +799,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
                 <td className="py-2.5 px-2 text-right tabular-nums text-sm text-slate-900">
                   {formatCurrency(totalProcessAmount)}
                 </td>
-                <td />
+                <td colSpan={2} />
               </tr>
             </tfoot>
           </table>
