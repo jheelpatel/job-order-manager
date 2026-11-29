@@ -120,8 +120,9 @@ export default function App() {
       <header className="no-print sticky top-0 z-20 bg-white border-b border-slate-200 px-6 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm tracking-tight">
-              MM
+            <div className="w-9 h-9 rounded-lg bg-[#1E2733] flex items-center justify-center font-bold text-sm tracking-tight">
+              <span className="text-[#A6B0BD]">M</span>
+              <span className="text-white">M</span>
             </div>
             <div>
               <h1 className="text-base font-bold leading-tight text-slate-900">Job Order Manager</h1>
