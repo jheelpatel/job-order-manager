@@ -46,7 +46,39 @@ export interface JobOrder {
   finalSupply: number | null;
   supplyRate: number;
   prevSupplyRate: string;
+  stockPrintingPlace?: string;
+  stockOpening?: number;
+  stockInward?: number;
+  stockInwardDate?: string;
+  stockIssuedDate?: string;
   processes: JobProcess[];
+}
+
+export interface StockEntry {
+  id?: number;
+  jobOrderId?: number | null;
+  printingPlace: string;
+  materialName: string;
+  sizeLw: string;
+  gsm: number;
+  entryType: "Opening Stock" | "Purchase / Inward" | "Issued to Machine" | string;
+  sheetsIn: number;
+  sheetsOut: number;
+  entryDate: string;
+  referenceNote: string;
+}
+
+export interface StockBucket {
+  key: string;
+  printingPlace: string;
+  materialName: string;
+  sizeLw: string;
+  gsm: number;
+  opening: number;
+  inward: number;
+  issued: number;
+  closing: number;
+  entries: StockEntry[];
 }
 
 export interface NextNumbers {

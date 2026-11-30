@@ -58,6 +58,11 @@ function buildEmptyJob(nextJobNo: string, nextSerialNo: string, mode: FormMode):
     finalSupply: null,
     supplyRate: 0,
     prevSupplyRate: "",
+    stockPrintingPlace: "Uline Multi print",
+    stockOpening: 0,
+    stockInward: 0,
+    stockInwardDate: today,
+    stockIssuedDate: today,
     processes: DEFAULT_PROCESSES.map((p) => ({ ...p })),
   };
 }
@@ -127,6 +132,8 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
   const [suggestedJobNo, setSuggestedJobNo] = useState("");
   const [matchedPrev, setMatchedPrev] = useState<JobOrder | null>(null);
   const [lastAppliedId, setLastAppliedId] = useState<number | null>(null);
+  const [pressOverridden, setPressOverridden] = useState(false);
+  const [liveOpeningStock, setLiveOpeningStock] = useState<number>(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -149,6 +156,36 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
       active = false;
     };
   }, [initialClone, mode]);
+
+  // Auto-sync Offsite Printing Place from Offset Printing supplier in Section 3 (unless overridden)
+  const offsetSupplier =
+    form.processes.find((p) => p.processName.toLowerCase() === "offset printing")?.supplier?.trim() || "";
+
+  useEffect(() => {
+    if (!pressOverridden && offsetSupplier) {
+      setForm((prev) =>
+        prev.stockPrintingPlace === offsetSupplier ? prev : { ...prev, stockPrintingPlace: offsetSupplier }
+      );
+    }
+  }, [offsetSupplier, pressOverridden]);
+
+  // Auto-lookup live Opening Stock from SQLite for (Printing Place + Material + Size + GSM)
+  useEffect(() => {
+    const place = (form.stockPrintingPlace || offsetSupplier).trim();
+    if (!place || !form.materialName.trim() || !form.materialSizeLw.trim()) {
+      setLiveOpeningStock(0);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api
+        .getStockBalance(place, form.materialName, form.materialSizeLw, form.gsm)
+        .then((bal) => {
+          setLiveOpeningStock(bal);
+          setForm((prev) => (prev.stockOpening === bal ? prev : { ...prev, stockOpening: bal }));
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [form.stockPrintingPlace, offsetSupplier, form.materialName, form.materialSizeLw, form.gsm]);
 
   // Smart lookup for older jobs by Job No., Product Code, or Party Name + Job Name
   useEffect(() => {
@@ -182,6 +219,12 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
       }
       if (key === "orderDate" && typeof val === "string" && val.length >= 7) {
         next.month = `${val.slice(5, 7)}/${val.slice(0, 4)}`;
+        if (!prev.stockInwardDate || prev.stockInwardDate === prev.orderDate) {
+          next.stockInwardDate = val;
+        }
+        if (!prev.stockIssuedDate || prev.stockIssuedDate === prev.orderDate) {
+          next.stockIssuedDate = val;
+        }
       }
       return next;
     });
@@ -249,6 +292,8 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
     try {
       const cleanedForm: JobOrder = {
         ...form,
+        stockPrintingPlace: (form.stockPrintingPlace || offsetSupplier).trim(),
+        stockOpening: liveOpeningStock,
         processes: form.processes.filter(
           (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
         ),
@@ -802,6 +847,129 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
                 <td colSpan={2} />
               </tr>
             </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Section 4: Material & Stock Ledger (Auto-Synced) */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              4. Material &amp; Stock Ledger (Particulars)
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Auto-synced from Section 2 (Material, Size, GSM, Sheets) &amp; Offset Printing supplier
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-[11px] font-medium text-slate-500">Offsite Printing Place:</label>
+            <input
+              type="text"
+              value={form.stockPrintingPlace || ""}
+              onChange={(e) => {
+                setPressOverridden(true);
+                setField("stockPrintingPlace", e.target.value);
+              }}
+              placeholder="e.g. Uline Multi print"
+              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs font-medium w-48"
+            />
+            {pressOverridden && offsetSupplier && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPressOverridden(false);
+                  setField("stockPrintingPlace", offsetSupplier);
+                }}
+                className="text-[11px] text-indigo-600 hover:underline cursor-pointer"
+              >
+                Reset to {offsetSupplier}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="py-2 px-4 font-semibold w-44">PARTICULARS</th>
+                <th className="py-2 px-3 font-semibold w-32 text-right">SHEETS</th>
+                <th className="py-2 px-3 font-semibold">MATERIAL / TYPE</th>
+                <th className="py-2 px-3 font-semibold w-28">SIZE</th>
+                <th className="py-2 px-3 font-semibold w-24 text-right">GSM/KG</th>
+                <th className="py-2 px-4 font-semibold w-40">DATE</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              <tr>
+                <td className="py-2 px-4 font-semibold text-slate-800">Opening Stock</td>
+                <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-slate-700">
+                  {liveOpeningStock.toLocaleString("en-IN")}
+                </td>
+                <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
+                <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-2 px-4 text-[11px] text-slate-400">Auto from ledger</td>
+              </tr>
+              <tr>
+                <td className="py-2 px-4 font-semibold text-slate-800">Purchase / Inward</td>
+                <td className="py-1.5 px-3 text-right">
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.stockInward || ""}
+                    onChange={(e) => setField("stockInward", Number(e.target.value) || 0)}
+                    placeholder="0"
+                    className="w-24 px-2 py-1 rounded border border-slate-300 text-right font-mono text-xs tabular-nums"
+                  />
+                </td>
+                <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
+                <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-1.5 px-4">
+                  <input
+                    type="date"
+                    value={form.stockInwardDate || ""}
+                    onChange={(e) => setField("stockInwardDate", e.target.value)}
+                    className="px-2 py-1 rounded border border-slate-300 text-xs"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td className="py-2 px-4 font-semibold text-slate-800">Issued to Machine</td>
+                <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-rose-600">
+                  {(form.sheets || 0).toLocaleString("en-IN")}
+                </td>
+                <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
+                <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-1.5 px-4">
+                  <input
+                    type="date"
+                    value={form.stockIssuedDate || ""}
+                    onChange={(e) => setField("stockIssuedDate", e.target.value)}
+                    className="px-2 py-1 rounded border border-slate-300 text-xs"
+                  />
+                </td>
+              </tr>
+              <tr className="bg-slate-50 font-bold">
+                <td className="py-2.5 px-4 text-slate-900">Closing Stock</td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-sm text-slate-900">
+                  {(liveOpeningStock + (form.stockInward || 0) - (form.sheets || 0)).toLocaleString("en-IN")}
+                </td>
+                <td className="py-2.5 px-3 text-slate-700">{form.materialName || "—"}</td>
+                <td className="py-2.5 px-3 font-mono text-slate-700">{form.materialSizeLw || "—"}</td>
+                <td className="py-2.5 px-3 text-right tabular-nums text-slate-700">{form.gsm || "—"}</td>
+                <td className="py-2.5 px-4 text-[11px]">
+                  {liveOpeningStock + (form.stockInward || 0) - (form.sheets || 0) < 0 ? (
+                    <span className="text-rose-600">Shortage</span>
+                  ) : (
+                    <span className="text-emerald-600">Auto-updated on save</span>
+                  )}
+                </td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </div>

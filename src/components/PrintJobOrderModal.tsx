@@ -388,6 +388,80 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               </div>
             </div>
 
+            {/* Material & Stock Ledger (Particulars) */}
+            <div className="print-box">
+              <div
+                style={{
+                  background: "#f3f4f6",
+                  borderBottom: "1.5px solid #1f2937",
+                  padding: "5px 10px",
+                  fontSize: "10px",
+                  fontWeight: 800,
+                  letterSpacing: "0.05em",
+                  color: "#1f2937",
+                  display: "flex",
+                  justifyContent: "space-between",
+                }}
+              >
+                <span>MATERIAL &amp; STOCK LEDGER (PARTICULARS)</span>
+                {job.stockPrintingPlace && <span style={{ fontWeight: 600 }}>PRESS: {job.stockPrintingPlace}</span>}
+              </div>
+              <table>
+                <thead>
+                  <tr style={{ background: "#fafafa" }}>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "left", fontSize: "10px", width: "24%" }}>PARTICULARS</th>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "right", fontSize: "10px", width: "13%" }}>SHEETS</th>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "left", fontSize: "10px", width: "27%" }}>MATERIAL / TYPE</th>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "center", fontSize: "10px", width: "12%" }}>SIZE</th>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "right", fontSize: "10px", width: "10%" }}>GSM/KG</th>
+                    <th style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "center", fontSize: "10px", width: "14%" }}>DATE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontWeight: 600, fontSize: "11px" }}>Opening Stock</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+                      {job.stockOpening ? job.stockOpening : ""}
+                    </td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontSize: "11px" }}>{job.materialName}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "11px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px" }}>{job.gsm || ""}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "10px", color: "#6b7280" }}></td>
+                  </tr>
+                  <tr>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontWeight: 600, fontSize: "11px" }}>Purchase / Inward</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+                      {job.stockInward ? job.stockInward : ""}
+                    </td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontSize: "11px" }}>{job.materialName}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "11px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px" }}>{job.gsm || ""}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "11px" }}>{formatDisplayDate(job.stockInwardDate || "")}</td>
+                  </tr>
+                  <tr>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontWeight: 600, fontSize: "11px" }}>Issued to Machine</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+                      {job.sheets ? job.sheets : ""}
+                    </td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", fontSize: "11px" }}>{job.materialName}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "11px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "right", fontSize: "11px" }}>{job.gsm || ""}</td>
+                    <td style={{ border: "1px solid #374151", padding: "4px 7px", textAlign: "center", fontSize: "11px" }}>{formatDisplayDate(job.stockIssuedDate || job.orderDate)}</td>
+                  </tr>
+                  <tr style={{ background: "#fafafa", fontWeight: 700 }}>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>Closing Stock</td>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "right", fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>
+                      {(job.stockOpening || 0) + (job.stockInward || 0) - (job.sheets || 0)}
+                    </td>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>{job.materialName}</td>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "center", fontSize: "11px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "right", fontSize: "11px" }}>{job.gsm || ""}</td>
+                    <td style={{ border: "1px solid #374151", padding: "5px 7px", textAlign: "center", fontSize: "11px" }}></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
             {/* Signatory Footer */}
             <div style={{ marginTop: "52px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "24px", textAlign: "center" }}>
               <div style={{ borderTop: "1px solid #374151", paddingTop: "5px", fontSize: "10px", fontWeight: 700, color: "#4b5563" }}>

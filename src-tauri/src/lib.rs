@@ -1,6 +1,6 @@
 mod db;
 
-use db::{ImportResult, JobOrder, NextNumbers};
+use db::{ImportResult, JobOrder, NextNumbers, StockBucket, StockEntry};
 use rusqlite::Connection;
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -95,6 +95,43 @@ fn import_backup(state: State<'_, AppState>, jobs: Vec<JobOrder>) -> Result<Impo
     db::import_jobs(&mut conn, &jobs).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn get_stock_balance(
+    state: State<'_, AppState>,
+    printing_place: String,
+    material_name: String,
+    size_lw: String,
+    gsm: i64,
+) -> Result<i64, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::get_stock_balance(&conn, &printing_place, &material_name, &size_lw, gsm)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_stock_buckets(
+    state: State<'_, AppState>,
+    printing_place: Option<String>,
+    size_lw: Option<String>,
+    gsm: Option<i64>,
+    search: Option<String>,
+) -> Result<Vec<StockBucket>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::list_stock_buckets(&conn, printing_place, size_lw, gsm, search).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn add_stock_entry(state: State<'_, AppState>, entry: StockEntry) -> Result<i64, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::add_stock_entry(&conn, &entry).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_stock_entry(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::delete_stock_entry(&conn, id).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -120,7 +157,11 @@ pub fn run() {
             list_clients,
             find_previous_job,
             get_next_numbers,
-            import_backup
+            import_backup,
+            get_stock_balance,
+            list_stock_buckets,
+            add_stock_entry,
+            delete_stock_entry
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,7 +1,54 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ImportResult, JobOrder, NextNumbers } from "../types";
+import type { ImportResult, JobOrder, NextNumbers, StockBucket, StockEntry } from "../types";
 
 const STORAGE_KEY = "job_order_manager_fallback_v2";
+const STOCK_STORAGE_KEY = "job_order_manager_stock_v1";
+
+function normSize(s: string): string {
+  return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
+}
+
+const SEED_STOCK: StockEntry[] = [
+  {
+    id: 1,
+    jobOrderId: 2,
+    printingPlace: "Uline Multi print",
+    materialName: "SBS (Solid Bleached Sulfate)",
+    sizeLw: "22 x 28",
+    gsm: 350,
+    entryType: "Purchase / Inward",
+    sheetsIn: 5000,
+    sheetsOut: 0,
+    entryDate: "2026-11-25",
+    referenceNote: "Sr. #6079 • Job #458 (JK@Yashvi)",
+  },
+  {
+    id: 2,
+    jobOrderId: 2,
+    printingPlace: "Uline Multi print",
+    materialName: "SBS (Solid Bleached Sulfate)",
+    sizeLw: "22 x 28",
+    gsm: 350,
+    entryType: "Issued to Machine",
+    sheetsIn: 0,
+    sheetsOut: 5000,
+    entryDate: "2026-11-28",
+    referenceNote: "Sr. #6079 • Job #458 (Plain Slicer Box)",
+  },
+];
+
+function readLocalStock(): StockEntry[] {
+  const raw = localStorage.getItem(STOCK_STORAGE_KEY);
+  if (!raw) {
+    localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(SEED_STOCK));
+    return SEED_STOCK;
+  }
+  return JSON.parse(raw) as StockEntry[];
+}
+
+function writeLocalStock(entries: StockEntry[]): void {
+  localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(entries));
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -144,6 +191,49 @@ export const api = {
     }
     const nextId = all.reduce((m, j) => Math.max(m, j.id ?? 0), 0) + 1;
     writeLocalJobs([{ ...job, id: nextId }, ...all]);
+
+    // Mirror SQLite auto-posting to stock_ledger
+    const printingPlace =
+      (job.stockPrintingPlace || "").trim() ||
+      (job.processes.find((p) => p.processName.toLowerCase() === "offset printing")?.supplier || "").trim();
+    if (printingPlace && job.materialName.trim() && job.materialSizeLw.trim()) {
+      const stock = readLocalStock();
+      let nextStockId = stock.reduce((m, s) => Math.max(m, s.id ?? 0), 0);
+      if ((job.stockInward || 0) > 0) {
+        nextStockId += 1;
+        stock.push({
+          id: nextStockId,
+          jobOrderId: nextId,
+          printingPlace,
+          materialName: job.materialName.trim(),
+          sizeLw: job.materialSizeLw.trim(),
+          gsm: job.gsm,
+          entryType: "Purchase / Inward",
+          sheetsIn: job.stockInward || 0,
+          sheetsOut: 0,
+          entryDate: job.stockInwardDate || job.orderDate,
+          referenceNote: `Sr. #${job.serialNo} • Job #${job.jobNo} (${job.paperSupplier})`,
+        });
+      }
+      if ((job.sheets || 0) > 0) {
+        nextStockId += 1;
+        stock.push({
+          id: nextStockId,
+          jobOrderId: nextId,
+          printingPlace,
+          materialName: job.materialName.trim(),
+          sizeLw: job.materialSizeLw.trim(),
+          gsm: job.gsm,
+          entryType: "Issued to Machine",
+          sheetsIn: 0,
+          sheetsOut: job.sheets,
+          entryDate: job.stockIssuedDate || job.orderDate,
+          referenceNote: `Sr. #${job.serialNo} • Job #${job.jobNo} (${job.jobName})`,
+        });
+      }
+      writeLocalStock(stock);
+    }
+
     return nextId;
   },
 
@@ -303,5 +393,98 @@ export const api = {
 
     writeLocalJobs(merged);
     return { imported, skipped };
+  },
+
+  async getStockBalance(
+    printingPlace: string,
+    materialName: string,
+    sizeLw: string,
+    gsm: number
+  ): Promise<number> {
+    if (isTauriRuntime()) {
+      return invoke<number>("get_stock_balance", { printingPlace, materialName, sizeLw, gsm });
+    }
+    const p = printingPlace.trim().toLowerCase();
+    const m = materialName.trim().toLowerCase();
+    const sz = normSize(sizeLw);
+    if (!p || !m || !sz) return 0;
+    return readLocalStock()
+      .filter(
+        (e) =>
+          e.printingPlace.trim().toLowerCase() === p &&
+          e.materialName.trim().toLowerCase() === m &&
+          normSize(e.sizeLw) === sz &&
+          Number(e.gsm) === Number(gsm)
+      )
+      .reduce((acc, e) => acc + e.sheetsIn - e.sheetsOut, 0);
+  },
+
+  async listStockBuckets(
+    printingPlace = "ALL",
+    sizeLw = "ALL",
+    gsm: number | null = null,
+    search = ""
+  ): Promise<StockBucket[]> {
+    if (isTauriRuntime()) {
+      return invoke<StockBucket[]>("list_stock_buckets", { printingPlace, sizeLw, gsm, search });
+    }
+    const entries = [...readLocalStock()].sort(
+      (a, b) => a.entryDate.localeCompare(b.entryDate) || (a.id ?? 0) - (b.id ?? 0)
+    );
+    const map = new Map<string, StockBucket>();
+    for (const e of entries) {
+      const key = `${e.printingPlace.trim().toLowerCase()}|${e.materialName.trim().toLowerCase()}|${normSize(e.sizeLw)}|${e.gsm}`;
+      let b = map.get(key);
+      if (!b) {
+        b = {
+          key,
+          printingPlace: e.printingPlace.trim(),
+          materialName: e.materialName.trim(),
+          sizeLw: e.sizeLw.trim(),
+          gsm: e.gsm,
+          opening: 0,
+          inward: 0,
+          issued: 0,
+          closing: 0,
+          entries: [],
+        };
+        map.set(key, b);
+      }
+      if (e.entryType.toLowerCase() === "opening stock") b.opening += e.sheetsIn;
+      else b.inward += e.sheetsIn;
+      b.issued += e.sheetsOut;
+      b.closing = b.opening + b.inward - b.issued;
+      b.entries.push(e);
+    }
+
+    const q = search.trim().toLowerCase();
+    return [...map.values()].filter((b) => {
+      const okP = printingPlace === "ALL" || b.printingPlace.toLowerCase() === printingPlace.toLowerCase();
+      const okS = sizeLw === "ALL" || normSize(b.sizeLw) === normSize(sizeLw);
+      const okG = gsm == null || b.gsm === gsm;
+      const okQ =
+        !q ||
+        b.materialName.toLowerCase().includes(q) ||
+        b.printingPlace.toLowerCase().includes(q);
+      return okP && okS && okG && okQ;
+    });
+  },
+
+  async addStockEntry(entry: StockEntry): Promise<number> {
+    if (isTauriRuntime()) {
+      return invoke<number>("add_stock_entry", { entry });
+    }
+    const stock = readLocalStock();
+    const nextId = stock.reduce((m, s) => Math.max(m, s.id ?? 0), 0) + 1;
+    stock.push({ ...entry, id: nextId });
+    writeLocalStock(stock);
+    return nextId;
+  },
+
+  async deleteStockEntry(id: number): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke<void>("delete_stock_entry", { id });
+    }
+    writeLocalStock(readLocalStock().filter((e) => e.id !== id));
   },
 };

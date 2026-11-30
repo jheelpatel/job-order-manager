@@ -5,10 +5,11 @@ import { api } from "./lib/api";
 import { JobHistoryView } from "./components/JobHistoryView";
 import { NewJobForm, type FormMode } from "./components/NewJobForm";
 import { FyBillsView } from "./components/FyBillsView";
+import { StockLedgerView } from "./components/StockLedgerView";
 import { JobDetailModal } from "./components/JobDetailModal";
 import { PrintJobOrderModal } from "./components/PrintJobOrderModal";
 
-type Tab = "history" | "fy-bills" | "new-job";
+type Tab = "history" | "stock-ledger" | "fy-bills" | "new-job";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("history");
@@ -160,6 +161,19 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setTab("stock-ledger");
+                }}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  tab === "stock-ledger"
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Stock Ledger
+              </button>
+              <button
+                onClick={() => {
+                  setCloneSource(null);
                   setTab("fy-bills");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
@@ -254,6 +268,8 @@ export default function App() {
             onCloneJob={handleClone}
             onRequestDelete={setPendingDelete}
           />
+        ) : tab === "stock-ledger" ? (
+          <StockLedgerView refreshTrigger={refreshTick} onNotify={showToast} />
         ) : tab === "fy-bills" ? (
           <FyBillsView
             onViewJob={setSelectedJob}
@@ -273,7 +289,8 @@ export default function App() {
               setCloneSource(null);
               setTab("history");
               await refreshData();
-              showToast(`Saved Order Sr. #${serialNo} (Job #${jobNo})`);
+              setRefreshTick((t) => t + 1);
+              showToast(`Saved Order Sr. #${serialNo} (Job #${jobNo}) & updated stock ledger`);
             }}
             onCancel={() => {
               setCloneSource(null);

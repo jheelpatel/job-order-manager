@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,7 +53,48 @@ pub struct JobOrder {
     pub final_supply: Option<i64>,
     pub supply_rate: f64,
     pub prev_supply_rate: String,
+    #[serde(default)]
+    pub stock_printing_place: String,
+    #[serde(default)]
+    pub stock_opening: i64,
+    #[serde(default)]
+    pub stock_inward: i64,
+    #[serde(default)]
+    pub stock_inward_date: String,
+    #[serde(default)]
+    pub stock_issued_date: String,
     pub processes: Vec<JobProcess>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StockEntry {
+    pub id: Option<i64>,
+    pub job_order_id: Option<i64>,
+    pub printing_place: String,
+    pub material_name: String,
+    pub size_lw: String,
+    pub gsm: i64,
+    pub entry_type: String,
+    pub sheets_in: i64,
+    pub sheets_out: i64,
+    pub entry_date: String,
+    pub reference_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StockBucket {
+    pub key: String,
+    pub printing_place: String,
+    pub material_name: String,
+    pub size_lw: String,
+    pub gsm: i64,
+    pub opening: i64,
+    pub inward: i64,
+    pub issued: i64,
+    pub closing: i64,
+    pub entries: Vec<StockEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +170,11 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             final_supply INTEGER,
             supply_rate REAL DEFAULT 0,
             prev_supply_rate TEXT DEFAULT '',
+            stock_printing_place TEXT DEFAULT '',
+            stock_opening INTEGER DEFAULT 0,
+            stock_inward INTEGER DEFAULT 0,
+            stock_inward_date TEXT DEFAULT '',
+            stock_issued_date TEXT DEFAULT '',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -145,13 +192,40 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             prev_rate TEXT DEFAULT ''
         );
 
+        CREATE TABLE IF NOT EXISTS stock_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_order_id INTEGER REFERENCES job_orders(id) ON DELETE CASCADE,
+            printing_place TEXT NOT NULL,
+            material_name TEXT NOT NULL,
+            size_lw TEXT NOT NULL,
+            gsm INTEGER NOT NULL DEFAULT 0,
+            entry_type TEXT NOT NULL,
+            sheets_in INTEGER NOT NULL DEFAULT 0,
+            sheets_out INTEGER NOT NULL DEFAULT 0,
+            entry_date TEXT NOT NULL,
+            reference_note TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE INDEX IF NOT EXISTS idx_clients_party_name ON clients(party_name);
         CREATE INDEX IF NOT EXISTS idx_jobs_client_date ON job_orders(client_id, order_date DESC);
         CREATE INDEX IF NOT EXISTS idx_jobs_job_no_date ON job_orders(job_no, order_date DESC);
         CREATE INDEX IF NOT EXISTS idx_jobs_pro_code_date ON job_orders(pro_code, order_date DESC);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_serial_no ON job_orders(serial_no);
+        CREATE INDEX IF NOT EXISTS idx_stock_bucket ON stock_ledger(printing_place, size_lw, gsm);
         ",
     )?;
+
+    // Safe migration for existing databases created before v0.1.5
+    for alter in [
+        "ALTER TABLE job_orders ADD COLUMN stock_printing_place TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN stock_opening INTEGER DEFAULT 0",
+        "ALTER TABLE job_orders ADD COLUMN stock_inward INTEGER DEFAULT 0",
+        "ALTER TABLE job_orders ADD COLUMN stock_inward_date TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN stock_issued_date TEXT DEFAULT ''",
+    ] {
+        let _ = conn.execute(alter, []);
+    }
 
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM job_orders", [], |r| r.get(0))?;
     if count == 0 {
@@ -202,14 +276,16 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             paper_supplier, req_qty, sheets, part, print_qty, ups,
             material_size_lw, job_size_lw, corrugation_size, corrugation_gsm,
             reel_decal, remarks, job_status, bill_status, bill_no, bill_date,
-            final_supply, supply_rate, prev_supply_rate
+            final_supply, supply_rate, prev_supply_rate,
+            stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11, ?12, ?13,
             ?14, ?15, ?16, ?17, ?18, ?19,
             ?20, ?21, ?22, ?23,
             ?24, ?25, ?26, ?27, ?28, ?29,
-            ?30, ?31, ?32
+            ?30, ?31, ?32,
+            ?33, ?34, ?35, ?36, ?37
         )",
         params![
             job.job_no.trim(),
@@ -244,6 +320,11 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             job.final_supply,
             job.supply_rate,
             job.prev_supply_rate,
+            job.stock_printing_place.trim(),
+            job.stock_opening,
+            job.stock_inward,
+            job.stock_inward_date,
+            job.stock_issued_date,
         ],
     )?;
 
@@ -269,6 +350,79 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
                 p.prev_rate,
             ],
         )?;
+    }
+
+    // Automatically post Material & Stock Ledger transactions for this job
+    let printing_place = if !job.stock_printing_place.trim().is_empty() {
+        job.stock_printing_place.trim().to_string()
+    } else {
+        job.processes
+            .iter()
+            .find(|p| p.process_name.eq_ignore_ascii_case("Offset Printing") && !p.supplier.trim().is_empty())
+            .map(|p| p.supplier.trim().to_string())
+            .unwrap_or_default()
+    };
+
+    if !printing_place.is_empty() && !job.material_name.trim().is_empty() && !job.material_size_lw.trim().is_empty() {
+        if job.stock_inward > 0 {
+            let inw_date = if job.stock_inward_date.trim().is_empty() {
+                job.order_date.as_str()
+            } else {
+                job.stock_inward_date.as_str()
+            };
+            let ref_note = format!(
+                "Sr. #{} • Job #{} ({})",
+                job.serial_no.trim(),
+                job.job_no.trim(),
+                job.paper_supplier.trim()
+            );
+            tx.execute(
+                "INSERT INTO stock_ledger (
+                    job_order_id, printing_place, material_name, size_lw, gsm,
+                    entry_type, sheets_in, sheets_out, entry_date, reference_note
+                ) VALUES (?1, ?2, ?3, ?4, ?5, 'Purchase / Inward', ?6, 0, ?7, ?8)",
+                params![
+                    job_id,
+                    printing_place,
+                    job.material_name.trim(),
+                    job.material_size_lw.trim(),
+                    job.gsm,
+                    job.stock_inward,
+                    inw_date,
+                    ref_note,
+                ],
+            )?;
+        }
+
+        if job.sheets > 0 {
+            let iss_date = if job.stock_issued_date.trim().is_empty() {
+                job.order_date.as_str()
+            } else {
+                job.stock_issued_date.as_str()
+            };
+            let ref_note = format!(
+                "Sr. #{} • Job #{} ({})",
+                job.serial_no.trim(),
+                job.job_no.trim(),
+                job.job_name.trim()
+            );
+            tx.execute(
+                "INSERT INTO stock_ledger (
+                    job_order_id, printing_place, material_name, size_lw, gsm,
+                    entry_type, sheets_in, sheets_out, entry_date, reference_note
+                ) VALUES (?1, ?2, ?3, ?4, ?5, 'Issued to Machine', 0, ?6, ?7, ?8)",
+                params![
+                    job_id,
+                    printing_place,
+                    job.material_name.trim(),
+                    job.material_size_lw.trim(),
+                    job.gsm,
+                    job.sheets,
+                    iss_date,
+                    ref_note,
+                ],
+            )?;
+        }
     }
 
     tx.commit()?;
@@ -312,7 +466,10 @@ fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
                 j.sheets, j.part, j.print_qty, j.ups, j.material_size_lw, j.job_size_lw,
                 j.corrugation_size, j.corrugation_gsm, j.reel_decal, j.remarks,
                 j.job_status, j.bill_status, j.bill_no, j.bill_date,
-                j.final_supply, j.supply_rate, j.prev_supply_rate
+                j.final_supply, j.supply_rate, j.prev_supply_rate,
+                COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
+                COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
+                COALESCE(j.stock_issued_date, '')
              FROM job_orders j
              INNER JOIN clients c ON c.id = j.client_id
              WHERE j.id = ?1",
@@ -352,6 +509,11 @@ fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
                     final_supply: r.get(30)?,
                     supply_rate: r.get(31)?,
                     prev_supply_rate: r.get(32)?,
+                    stock_printing_place: r.get(33)?,
+                    stock_opening: r.get(34)?,
+                    stock_inward: r.get(35)?,
+                    stock_inward_date: r.get(36)?,
+                    stock_issued_date: r.get(37)?,
                     processes: Vec::new(),
                 })
             },
@@ -385,7 +547,10 @@ pub fn list_jobs(
             j.sheets, j.part, j.print_qty, j.ups, j.material_size_lw, j.job_size_lw,
             j.corrugation_size, j.corrugation_gsm, j.reel_decal, j.remarks,
             j.job_status, j.bill_status, j.bill_no, j.bill_date,
-            j.final_supply, j.supply_rate, j.prev_supply_rate
+            j.final_supply, j.supply_rate, j.prev_supply_rate,
+            COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
+            COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
+            COALESCE(j.stock_issued_date, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE (?1 = ''
@@ -434,6 +599,11 @@ pub fn list_jobs(
             final_supply: r.get(30)?,
             supply_rate: r.get(31)?,
             prev_supply_rate: r.get(32)?,
+            stock_printing_place: r.get(33)?,
+            stock_opening: r.get(34)?,
+            stock_inward: r.get(35)?,
+            stock_inward_date: r.get(36)?,
+            stock_issued_date: r.get(37)?,
             processes: Vec::new(),
         })
     })?;
@@ -496,7 +666,10 @@ pub fn list_jobs_by_fy(
             j.sheets, j.part, j.print_qty, j.ups, j.material_size_lw, j.job_size_lw,
             j.corrugation_size, j.corrugation_gsm, j.reel_decal, j.remarks,
             j.job_status, j.bill_status, j.bill_no, j.bill_date,
-            j.final_supply, j.supply_rate, j.prev_supply_rate
+            j.final_supply, j.supply_rate, j.prev_supply_rate,
+            COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
+            COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
+            COALESCE(j.stock_issued_date, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
@@ -541,6 +714,11 @@ pub fn list_jobs_by_fy(
             final_supply: r.get(30)?,
             supply_rate: r.get(31)?,
             prev_supply_rate: r.get(32)?,
+            stock_printing_place: r.get(33)?,
+            stock_opening: r.get(34)?,
+            stock_inward: r.get(35)?,
+            stock_inward_date: r.get(36)?,
+            stock_issued_date: r.get(37)?,
             processes: Vec::new(),
         })
     })?;
@@ -700,6 +878,159 @@ pub fn import_jobs(conn: &mut Connection, jobs: &[JobOrder]) -> Result<ImportRes
     Ok(ImportResult { imported, skipped })
 }
 
+fn norm_size(s: &str) -> String {
+    s.to_lowercase()
+        .replace('×', "x")
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+pub fn get_stock_balance(
+    conn: &Connection,
+    printing_place: &str,
+    material_name: &str,
+    size_lw: &str,
+    gsm: i64,
+) -> Result<i64> {
+    let p = printing_place.trim().to_lowercase();
+    let m = material_name.trim().to_lowercase();
+    let sz = norm_size(size_lw);
+    if p.is_empty() || m.is_empty() || sz.is_empty() {
+        return Ok(0);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT size_lw, sheets_in, sheets_out
+         FROM stock_ledger
+         WHERE LOWER(TRIM(printing_place)) = ?1
+           AND LOWER(TRIM(material_name)) = ?2
+           AND gsm = ?3",
+    )?;
+    let rows = stmt.query_map(params![p, m, gsm], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+    })?;
+
+    let mut balance = 0i64;
+    for item in rows {
+        let (row_size, s_in, s_out) = item?;
+        if norm_size(&row_size) == sz {
+            balance += s_in - s_out;
+        }
+    }
+    Ok(balance)
+}
+
+pub fn list_stock_buckets(
+    conn: &Connection,
+    printing_place: Option<String>,
+    size_lw: Option<String>,
+    gsm: Option<i64>,
+    search: Option<String>,
+) -> Result<Vec<StockBucket>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, job_order_id, printing_place, material_name, size_lw, gsm,
+                entry_type, sheets_in, sheets_out, entry_date, reference_note
+         FROM stock_ledger
+         ORDER BY entry_date ASC, id ASC",
+    )?;
+
+    let rows = stmt.query_map([], |r| {
+        Ok(StockEntry {
+            id: Some(r.get(0)?),
+            job_order_id: r.get(1)?,
+            printing_place: r.get(2)?,
+            material_name: r.get(3)?,
+            size_lw: r.get(4)?,
+            gsm: r.get(5)?,
+            entry_type: r.get(6)?,
+            sheets_in: r.get(7)?,
+            sheets_out: r.get(8)?,
+            entry_date: r.get(9)?,
+            reference_note: r.get(10)?,
+        })
+    })?;
+
+    let mut buckets: BTreeMap<String, StockBucket> = BTreeMap::new();
+    for item in rows {
+        let entry = item?;
+        let key = format!(
+            "{}|{}|{}|{}",
+            entry.printing_place.trim().to_lowercase(),
+            entry.material_name.trim().to_lowercase(),
+            norm_size(&entry.size_lw),
+            entry.gsm
+        );
+        let bucket = buckets.entry(key.clone()).or_insert_with(|| StockBucket {
+            key,
+            printing_place: entry.printing_place.trim().to_string(),
+            material_name: entry.material_name.trim().to_string(),
+            size_lw: entry.size_lw.trim().to_string(),
+            gsm: entry.gsm,
+            opening: 0,
+            inward: 0,
+            issued: 0,
+            closing: 0,
+            entries: Vec::new(),
+        });
+
+        if entry.entry_type.eq_ignore_ascii_case("Opening Stock") {
+            bucket.opening += entry.sheets_in;
+        } else {
+            bucket.inward += entry.sheets_in;
+        }
+        bucket.issued += entry.sheets_out;
+        bucket.closing = bucket.opening + bucket.inward - bucket.issued;
+        bucket.entries.push(entry);
+    }
+
+    let fp = printing_place.unwrap_or_else(|| "ALL".to_string());
+    let fsz = size_lw.unwrap_or_else(|| "ALL".to_string());
+    let q = search.unwrap_or_default().trim().to_lowercase();
+
+    let result = buckets
+        .into_values()
+        .filter(|b| {
+            let ok_p = fp == "ALL" || b.printing_place.eq_ignore_ascii_case(&fp);
+            let ok_s = fsz == "ALL" || norm_size(&b.size_lw) == norm_size(&fsz);
+            let ok_g = gsm.map(|g| b.gsm == g).unwrap_or(true);
+            let ok_q = q.is_empty()
+                || b.material_name.to_lowercase().contains(&q)
+                || b.printing_place.to_lowercase().contains(&q);
+            ok_p && ok_s && ok_g && ok_q
+        })
+        .collect();
+
+    Ok(result)
+}
+
+pub fn add_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO stock_ledger (
+            job_order_id, printing_place, material_name, size_lw, gsm,
+            entry_type, sheets_in, sheets_out, entry_date, reference_note
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            entry.job_order_id,
+            entry.printing_place.trim(),
+            entry.material_name.trim(),
+            entry.size_lw.trim(),
+            entry.gsm,
+            entry.entry_type.trim(),
+            entry.sheets_in,
+            entry.sheets_out,
+            entry.entry_date.trim(),
+            entry.reference_note.trim(),
+        ],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn delete_stock_entry(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM stock_ledger WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
 fn seed_sample_data(conn: &Connection) -> Result<()> {
     // Seed two orders for the same recurring job (Job No. 458, Pro Code 304)
     // with distinct unique Serial Numbers (5910 on 10/08/26 and 6079 on 25/11/26)
@@ -775,6 +1106,28 @@ fn seed_sample_data(conn: &Connection) -> Result<()> {
             params![newer_id, name, sup_id, sup, size, mode, qty, rate, amt, prev],
         )?;
     }
+
+    // Seed stock ledger entries for Uline Multi print (matching PDF Job #458)
+    conn.execute(
+        "UPDATE job_orders
+         SET stock_printing_place = 'Uline Multi print',
+             stock_opening = 0,
+             stock_inward = 5000,
+             stock_inward_date = '2026-11-25',
+             stock_issued_date = '2026-11-28'
+         WHERE id = ?1",
+        params![newer_id],
+    )?;
+    conn.execute(
+        "INSERT INTO stock_ledger (job_order_id, printing_place, material_name, size_lw, gsm, entry_type, sheets_in, sheets_out, entry_date, reference_note)
+         VALUES (?1, 'Uline Multi print', 'SBS (Solid Bleached Sulfate)', '22 x 28', 350, 'Purchase / Inward', 5000, 0, '2026-11-25', 'Sr. #6079 • Job #458 (JK@Yashvi)')",
+        params![newer_id],
+    )?;
+    conn.execute(
+        "INSERT INTO stock_ledger (job_order_id, printing_place, material_name, size_lw, gsm, entry_type, sheets_in, sheets_out, entry_date, reference_note)
+         VALUES (?1, 'Uline Multi print', 'SBS (Solid Bleached Sulfate)', '22 x 28', 350, 'Issued to Machine', 0, 5000, '2026-11-28', 'Sr. #6079 • Job #458 (Plain Slicer Box)')",
+        params![newer_id],
+    )?;
 
     Ok(())
 }
