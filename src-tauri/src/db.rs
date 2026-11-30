@@ -1050,10 +1050,10 @@ pub fn delete_stock_entry(conn: &Connection, id: i64) -> Result<()> {
 fn query_distinct_strings(conn: &Connection, sql: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    let mut out = Vec::new();
+    let mut out: Vec<String> = Vec::new();
     for item in rows {
         let val = item?.trim().to_string();
-        if !val.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(&val)) {
+        if !val.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&val)) {
             out.push(val);
         }
     }
