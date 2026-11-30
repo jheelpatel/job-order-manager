@@ -90,3 +90,17 @@ export interface ImportResult {
   imported: number;
   skipped: number;
 }
+
+export interface FormSuggestions {
+  parties: string[];
+  jobNames: string[];
+  colors: string[];
+  specialColors: string[];
+  materials: string[];
+  paperSuppliers: string[];
+  processSuppliers: string[];
+  printingPlaces: string[];
+  materialSizes: string[];
+  jobSizes: string[];
+  customProcesses: string[];
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Sparkles, Save, RotateCcw, ArchiveRestore, PlusCircle, Plus, Trash2 } from "lucide-react";
-import type { CalcMode, JobOrder, JobProcess } from "../types";
+import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import { calcProcessAmount, DEFAULT_PROCESSES, formatCurrency } from "../lib/calc";
 
@@ -134,8 +134,31 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
   const [lastAppliedId, setLastAppliedId] = useState<number | null>(null);
   const [pressOverridden, setPressOverridden] = useState(false);
   const [liveOpeningStock, setLiveOpeningStock] = useState<number>(0);
+  const [suggestions, setSuggestions] = useState<FormSuggestions>({
+    parties: [],
+    jobNames: [],
+    colors: [],
+    specialColors: [],
+    materials: [],
+    paperSuppliers: [],
+    processSuppliers: [],
+    printingPlaces: [],
+    materialSizes: [],
+    jobSizes: [],
+    customProcesses: [],
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api.getFormSuggestions().then((s) => {
+      if (active) setSuggestions(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -514,6 +537,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
           <div>
             <label className="block text-xs text-slate-500 mb-1">Job Name *</label>
             <input
+              list="job-names-datalist"
               required
               value={form.jobName}
               onChange={(e) => setField("jobName", e.target.value)}
@@ -528,6 +552,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Color</label>
             <input
               type="text"
+              list="colors-datalist"
               value={form.colorSpec}
               onChange={(e) => setField("colorSpec", e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
@@ -537,6 +562,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Special Color</label>
             <input
               type="text"
+              list="sp-colors-datalist"
               value={form.spColor}
               onChange={(e) => setField("spColor", e.target.value)}
               placeholder="Pantone / Spot"
@@ -547,6 +573,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Material</label>
             <input
               type="text"
+              list="materials-datalist"
               value={form.materialName}
               onChange={(e) => setField("materialName", e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
@@ -556,6 +583,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Paper Supplier</label>
             <input
               type="text"
+              list="paper-suppliers-datalist"
               value={form.paperSupplier}
               onChange={(e) => setField("paperSupplier", e.target.value)}
               placeholder="JK@Yashvi"
@@ -638,6 +666,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Material Size (L×W)</label>
             <input
               type="text"
+              list="mat-sizes-datalist"
               value={form.materialSizeLw}
               onChange={(e) => setField("materialSizeLw", e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
@@ -647,6 +676,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="block text-xs text-slate-500 mb-1">Job Size (L×W)</label>
             <input
               type="text"
+              list="job-sizes-datalist"
               value={form.jobSizeLw}
               onChange={(e) => setField("jobSizeLw", e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
@@ -751,6 +781,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
                       {isCustom ? (
                         <input
                           type="text"
+                          list="custom-processes-datalist"
                           value={p.processName}
                           onChange={(e) => updateProcess(idx, { processName: e.target.value })}
                           placeholder="e.g. Spot UV, Foil Stamping..."
@@ -763,15 +794,17 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
                     <td className="py-1.5 px-1">
                       <input
                         type="text"
+                        list="process-suppliers-datalist"
                         value={p.supplier}
                         onChange={(e) => updateProcess(idx, { supplier: e.target.value })}
-                        placeholder="Supplier"
+                        placeholder="Supplier / Vendor"
                         className="w-full px-2 py-1 rounded border border-slate-300 text-xs"
                       />
                     </td>
                     <td className="py-1.5 px-1">
                       <input
                         type="text"
+                        list="job-sizes-datalist"
                         value={p.sizeLw}
                         onChange={(e) => updateProcess(idx, { sizeLw: e.target.value })}
                         placeholder="L x W"
@@ -866,6 +899,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             <label className="text-[11px] font-medium text-slate-500">Offsite Printing Place:</label>
             <input
               type="text"
+              list="printing-places-datalist"
               value={form.stockPrintingPlace || ""}
               onChange={(e) => {
                 setPressOverridden(true);
@@ -991,6 +1025,38 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
           <Save className="w-3.5 h-3.5" /> {saving ? "Saving..." : isBackfill ? "Save Historical Job" : "Save Job Order"}
         </button>
       </div>
+
+      {/* Auto-complete Datalists */}
+      <datalist id="job-names-datalist">
+        {suggestions.jobNames.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="colors-datalist">
+        {suggestions.colors.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="sp-colors-datalist">
+        {suggestions.specialColors.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="materials-datalist">
+        {suggestions.materials.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="paper-suppliers-datalist">
+        {suggestions.paperSuppliers.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="process-suppliers-datalist">
+        {suggestions.processSuppliers.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="printing-places-datalist">
+        {suggestions.printingPlaces.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="mat-sizes-datalist">
+        {suggestions.materialSizes.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="job-sizes-datalist">
+        {suggestions.jobSizes.map((v) => <option key={v} value={v} />)}
+      </datalist>
+      <datalist id="custom-processes-datalist">
+        {suggestions.customProcesses.map((v) => <option key={v} value={v} />)}
+      </datalist>
     </form>
   );
 }

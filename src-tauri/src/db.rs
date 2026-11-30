@@ -111,6 +111,22 @@ pub struct ImportResult {
     pub skipped: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormSuggestions {
+    pub parties: Vec<String>,
+    pub job_names: Vec<String>,
+    pub colors: Vec<String>,
+    pub special_colors: Vec<String>,
+    pub materials: Vec<String>,
+    pub paper_suppliers: Vec<String>,
+    pub process_suppliers: Vec<String>,
+    pub printing_places: Vec<String>,
+    pub material_sizes: Vec<String>,
+    pub job_sizes: Vec<String>,
+    pub custom_processes: Vec<String>,
+}
+
 pub fn init_db(db_path: &Path) -> Result<Connection> {
     if let Some(parent) = db_path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -1029,6 +1045,90 @@ pub fn add_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<i64> {
 pub fn delete_stock_entry(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM stock_ledger WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+fn query_distinct_strings(conn: &Connection, sql: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut out = Vec::new();
+    for item in rows {
+        let val = item?.trim().to_string();
+        if !val.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(&val)) {
+            out.push(val);
+        }
+    }
+    Ok(out)
+}
+
+pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
+    Ok(FormSuggestions {
+        parties: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT party_name FROM clients WHERE TRIM(party_name) != '' ORDER BY party_name ASC",
+        )?,
+        job_names: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT job_name FROM job_orders WHERE TRIM(job_name) != '' ORDER BY job_name ASC",
+        )?,
+        colors: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT color_spec FROM job_orders WHERE TRIM(color_spec) != '' ORDER BY color_spec ASC",
+        )?,
+        special_colors: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT sp_color FROM job_orders WHERE TRIM(sp_color) != '' ORDER BY sp_color ASC",
+        )?,
+        materials: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT material_name FROM (
+                SELECT material_name FROM job_orders
+                UNION
+                SELECT material_name FROM stock_ledger
+             ) WHERE TRIM(material_name) != '' ORDER BY material_name ASC",
+        )?,
+        paper_suppliers: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT paper_supplier FROM job_orders WHERE TRIM(paper_supplier) != '' ORDER BY paper_supplier ASC",
+        )?,
+        process_suppliers: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT name FROM (
+                SELECT name FROM suppliers
+                UNION
+                SELECT supplier_name AS name FROM job_processes
+             ) WHERE TRIM(name) != '' ORDER BY name ASC",
+        )?,
+        printing_places: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT place FROM (
+                SELECT printing_place AS place FROM stock_ledger
+                UNION
+                SELECT stock_printing_place AS place FROM job_orders
+                UNION
+                SELECT supplier_name AS place FROM job_processes WHERE LOWER(process_name) = 'offset printing'
+             ) WHERE TRIM(place) != '' ORDER BY place ASC",
+        )?,
+        material_sizes: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT sz FROM (
+                SELECT material_size_lw AS sz FROM job_orders
+                UNION
+                SELECT size_lw AS sz FROM stock_ledger
+             ) WHERE TRIM(sz) != '' ORDER BY sz ASC",
+        )?,
+        job_sizes: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT sz FROM (
+                SELECT job_size_lw AS sz FROM job_orders
+                UNION
+                SELECT size_lw AS sz FROM job_processes
+             ) WHERE TRIM(sz) != '' ORDER BY sz ASC",
+        )?,
+        custom_processes: query_distinct_strings(
+            conn,
+            "SELECT DISTINCT process_name FROM job_processes WHERE TRIM(process_name) != '' ORDER BY process_name ASC",
+        )?,
+    })
 }
 
 fn seed_sample_data(conn: &Connection) -> Result<()> {
