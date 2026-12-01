@@ -30,7 +30,6 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
 
   const totalProc = jobProcessTotal(job);
   const activeProcesses = job.processes.filter((p) => p.supplier || p.amount > 0);
-  const canFullEdit = job.jobStatus === "In Progress";
 
   async function handleSaveStatus() {
     if (!job.id) return;
@@ -55,14 +54,12 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {canFullEdit && (
-              <button
-                onClick={() => onEdit(job)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" /> Edit Job
-              </button>
-            )}
+            <button
+              onClick={() => onEdit(job)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" /> Edit Job
+            </button>
             <button
               onClick={() => onPrint(job)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:border-indigo-500 cursor-pointer"

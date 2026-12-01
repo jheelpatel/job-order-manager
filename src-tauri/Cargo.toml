@@ -1,6 +1,6 @@
 [package]
 name = "job-order-manager"
-version = "0.1.8"
+version = "0.1.9"
 description = "Cross-platform Job Order History Manager for design and printing firms"
 authors = ["Mastermind Offset Printing"]
 edition = "2021"

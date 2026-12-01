@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { Sparkles, Save, RotateCcw, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import { calcProcessAmount, DEFAULT_PROCESSES, formatCurrency } from "../lib/calc";
 
 export type FormMode = "new" | "backfill";
+
+export interface NewJobFormHandle {
+  autoSaveIfDirty: () => Promise<{ saved: boolean; serialNo?: string; isEdit?: boolean }>;
+}
 
 interface Props {
   mode: FormMode;
@@ -143,7 +147,47 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
   };
 }
 
-export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, onCancel }: Props) {
+function hasAnyFieldFilled(f: JobOrder): boolean {
+  if (
+    f.jobNo.trim() ||
+    f.proCode.trim() ||
+    f.reqQty > 0 ||
+    f.partyName.trim() ||
+    f.jobName.trim() ||
+    f.colorSpec.trim() ||
+    f.spColor.trim() ||
+    f.materialName.trim() ||
+    f.gsm > 0 ||
+    f.paperRate > 0 ||
+    f.paperSupplier.trim() ||
+    f.sheets > 0 ||
+    f.part > 0 ||
+    f.printQty > 0 ||
+    f.ups > 0 ||
+    f.materialSizeLw.trim() ||
+    f.jobSizeLw.trim() ||
+    f.billNo.trim() ||
+    f.supplyRate > 0 ||
+    f.remarks.trim() ||
+    (f.stockInward || 0) > 0 ||
+    (f.stockPrintingPlace || "").trim()
+  ) {
+    return true;
+  }
+  return f.processes.some(
+    (p, idx) =>
+      (idx >= DEFAULT_PROCESSES.length && p.processName.trim() !== "") ||
+      p.supplier.trim() !== "" ||
+      p.sizeLw.trim() !== "" ||
+      (p.qty != null && p.qty > 0) ||
+      (p.rate != null && p.rate > 0)
+  );
+}
+
+export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobForm(
+  { mode, clients, initialClone, editingJob, onSaved, onCancel },
+  ref
+) {
   const [form, setForm] = useState<JobOrder>(() =>
     editingJob ? hydrateJobForEdit(editingJob) : buildEmptyJob("", mode)
   );
@@ -152,6 +196,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
   const [lastAppliedId, setLastAppliedId] = useState<number | null>(null);
   const [pressOverridden, setPressOverridden] = useState(Boolean(editingJob?.stockPrintingPlace));
   const [liveOpeningStock, setLiveOpeningStock] = useState<number>(editingJob?.stockOpening ?? 0);
+  const [dirty, setDirty] = useState(Boolean(initialClone));
   const [suggestions, setSuggestions] = useState<FormSuggestions>({
     parties: [],
     jobNames: [],
@@ -187,6 +232,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
       setLiveOpeningStock(editingJob.stockOpening ?? 0);
       setMatchedPrev(null);
       setLastAppliedId(editingJob.id ?? null);
+      setDirty(false);
       return;
     }
     let active = true;
@@ -197,9 +243,11 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
       if (initialClone) {
         setForm(applyPreviousOrder(base, initialClone));
         setLastAppliedId(initialClone.id ?? null);
+        setDirty(true);
       } else {
         setForm(base);
         setLastAppliedId(null);
+        setDirty(false);
       }
       setPressOverridden(false);
       setMatchedPrev(null);
@@ -263,6 +311,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
   }, [isEditing, form.jobNo, form.orderDate, form.serialNo, lastAppliedId]);
 
   function setField<K extends keyof JobOrder>(key: K, val: JobOrder[K]) {
+    setDirty(true);
     setForm((prev) => {
       const next = { ...prev, [key]: val };
       if (key === "sheets" || key === "part") {
@@ -282,6 +331,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
   }
 
   function updateProcess(idx: number, patch: Partial<JobProcess>) {
+    setDirty(true);
     setForm((prev) => {
       const processes = prev.processes.map((p, i) => {
         if (i !== idx) return p;
@@ -294,6 +344,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
   }
 
   function addCustomProcess() {
+    setDirty(true);
     setForm((prev) => ({
       ...prev,
       processes: [
@@ -313,11 +364,62 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
   }
 
   function removeProcess(idx: number) {
+    setDirty(true);
     setForm((prev) => ({
       ...prev,
       processes: prev.processes.filter((_, i) => i !== idx),
     }));
   }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      async autoSaveIfDirty() {
+        if (!dirty || saving) return { saved: false };
+        if (!isEditing && !hasAnyFieldFilled(form)) return { saved: false };
+
+        let serialNo = form.serialNo.trim();
+        if (!serialNo) {
+          const { nextSerialNo } = await api.getNextNumbers();
+          serialNo = nextSerialNo;
+        }
+
+        const derivedMonth =
+          form.orderDate && form.orderDate.length >= 7
+            ? `${form.orderDate.slice(5, 7)}/${form.orderDate.slice(0, 4)}`
+            : form.month;
+
+        const payload: JobOrder = {
+          ...form,
+          serialNo,
+          month: derivedMonth,
+          jobNo: form.jobNo.trim() || "DRAFT",
+          partyName: form.partyName.trim() || "Draft Client",
+          jobName: form.jobName.trim() || "Untitled Draft",
+          stockPrintingPlace: (form.stockPrintingPlace || offsetSupplier).trim(),
+          stockOpening: liveOpeningStock,
+          processes: form.processes.filter(
+            (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
+          ),
+        };
+
+        try {
+          if (isEditing) {
+            await api.updateJob(payload);
+            setDirty(false);
+            return { saved: true, serialNo: payload.serialNo, isEdit: true };
+          } else {
+            await api.createJob(payload);
+            setDirty(false);
+            return { saved: true, serialNo: payload.serialNo, isEdit: false };
+          }
+        } catch {
+          return { saved: false };
+        }
+      },
+    }),
+    [dirty, saving, isEditing, form, offsetSupplier, liveOpeningStock]
+  );
 
   async function handleReset() {
     if (editingJob) {
@@ -391,7 +493,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
           </h2>
           <p className="text-xs text-slate-500">
             {isEditing
-              ? "Update any specs, process rates, stock ledger values, or remarks while this job is In Progress."
+              ? "Update any specs, process rates, billing details, stock ledger values, or remarks."
               : isBackfill
                 ? "Enter an older paper job order with its original Serial No., Job No., and past date to build your history."
                 : "Enter a previous Job No. to pre-fill specs and previous rates, or enter a new Job No. to start fresh."}
@@ -449,6 +551,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
           <button
             type="button"
             onClick={() => {
+              setDirty(true);
               setForm((prev) => applyPreviousOrder(prev, matchedPrev));
               setLastAppliedId(matchedPrev.id ?? null);
               setMatchedPrev(null);
@@ -474,7 +577,7 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">
               Serial No. * <span className="text-[10px] text-indigo-600">(Unique)</span>
@@ -518,15 +621,6 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
               required
               value={form.orderDate}
               onChange={(e) => setField("orderDate", e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Month</label>
-            <input
-              type="text"
-              value={form.month}
-              onChange={(e) => setField("month", e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
           </div>
@@ -1110,4 +1204,4 @@ export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, o
       </datalist>
     </form>
   );
-}
+});

@@ -3,7 +3,7 @@ import { Download, Upload, AlertTriangle } from "lucide-react";
 import type { JobOrder } from "./types";
 import { api } from "./lib/api";
 import { JobHistoryView } from "./components/JobHistoryView";
-import { NewJobForm, type FormMode } from "./components/NewJobForm";
+import { NewJobForm, type FormMode, type NewJobFormHandle } from "./components/NewJobForm";
 import { FyBillsView } from "./components/FyBillsView";
 import { StockLedgerView } from "./components/StockLedgerView";
 import { JobDetailModal } from "./components/JobDetailModal";
@@ -29,11 +29,31 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const newJobFormRef = useRef<NewJobFormHandle | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3600);
   };
+
+  async function navigateTab(nextTab: Tab, nextMode?: FormMode) {
+    if (tab === "new-job" && newJobFormRef.current) {
+      const res = await newJobFormRef.current.autoSaveIfDirty();
+      if (res.saved) {
+        await refreshData();
+        setRefreshTick((t) => t + 1);
+        showToast(
+          res.isEdit
+            ? `Auto-saved changes to Order Sr. #${res.serialNo}`
+            : `Auto-saved draft Order Sr. #${res.serialNo}`
+        );
+      }
+    }
+    setCloneSource(null);
+    setEditingJob(null);
+    if (nextMode) setFormMode(nextMode);
+    setTab(nextTab);
+  }
 
   async function handleExportBackup() {
     const allJobs = await api.exportBackup();
@@ -157,11 +177,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             <nav className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
               <button
-                onClick={() => {
-                  setCloneSource(null);
-                  setEditingJob(null);
-                  setTab("history");
-                }}
+                onClick={() => navigateTab("history")}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   tab === "history"
                     ? "bg-indigo-600 text-white shadow-xs"
@@ -171,11 +187,7 @@ export default function App() {
                 Job History &amp; Search
               </button>
               <button
-                onClick={() => {
-                  setCloneSource(null);
-                  setEditingJob(null);
-                  setTab("stock-ledger");
-                }}
+                onClick={() => navigateTab("stock-ledger")}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   tab === "stock-ledger"
                     ? "bg-indigo-600 text-white shadow-xs"
@@ -185,11 +197,7 @@ export default function App() {
                 Stock Ledger
               </button>
               <button
-                onClick={() => {
-                  setCloneSource(null);
-                  setEditingJob(null);
-                  setTab("fy-bills");
-                }}
+                onClick={() => navigateTab("fy-bills")}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   tab === "fy-bills"
                     ? "bg-emerald-600 text-white shadow-xs"
@@ -199,12 +207,7 @@ export default function App() {
                 FY Bills
               </button>
               <button
-                onClick={() => {
-                  setCloneSource(null);
-                  setEditingJob(null);
-                  setFormMode("new");
-                  setTab("new-job");
-                }}
+                onClick={() => navigateTab("new-job", "new")}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   tab === "new-job" && formMode === "new" && !editingJob
                     ? "bg-indigo-600 text-white shadow-xs"
@@ -214,12 +217,7 @@ export default function App() {
                 + Add New Job
               </button>
               <button
-                onClick={() => {
-                  setCloneSource(null);
-                  setEditingJob(null);
-                  setFormMode("backfill");
-                  setTab("new-job");
-                }}
+                onClick={() => navigateTab("new-job", "backfill")}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                   tab === "new-job" && formMode === "backfill" && !editingJob
                     ? "bg-amber-600 text-white shadow-xs"
@@ -297,6 +295,7 @@ export default function App() {
           />
         ) : (
           <NewJobForm
+            ref={newJobFormRef}
             mode={formMode}
             clients={clients}
             initialClone={cloneSource}

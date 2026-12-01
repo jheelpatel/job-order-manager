@@ -317,15 +317,13 @@ export function JobHistoryView({
                         >
                           <Eye className="w-3.5 h-3.5" /> View
                         </button>
-                        {job.jobStatus === "In Progress" && (
-                          <button
-                            onClick={() => onEditJob(job)}
-                            title="Edit in-progress job order"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" /> Edit
-                          </button>
-                        )}
+                        <button
+                          onClick={() => onEditJob(job)}
+                          title="Edit job order"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
                         <button
                           onClick={() => onPrintJob(job)}
                           title="Print / Save as PDF"
