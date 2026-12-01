@@ -24,6 +24,7 @@ export default function App() {
   const [selectedJob, setSelectedJob] = useState<JobOrder | null>(null);
   const [printJob, setPrintJob] = useState<JobOrder | null>(null);
   const [cloneSource, setCloneSource] = useState<JobOrder | null>(null);
+  const [editingJob, setEditingJob] = useState<JobOrder | null>(null);
   const [pendingDelete, setPendingDelete] = useState<JobOrder[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -87,10 +88,19 @@ export default function App() {
 
   function handleClone(job: JobOrder) {
     setSelectedJob(null);
+    setEditingJob(null);
     setFormMode("new");
     setCloneSource(job);
     setTab("new-job");
     showToast(`Repeating Job #${job.jobNo} with new Serial No. & previous rates pre-filled`);
+  }
+
+  function handleEdit(job: JobOrder) {
+    setSelectedJob(null);
+    setCloneSource(null);
+    setFormMode("new");
+    setEditingJob(job);
+    setTab("new-job");
   }
 
   async function handleUpdateStatus(
@@ -98,15 +108,16 @@ export default function App() {
     jobStatus: string,
     billStatus: string,
     billNo: string,
-    billDate: string
+    billDate: string,
+    remarks: string
   ) {
-    await api.updateJobStatus(id, jobStatus, billStatus, billNo, billDate);
+    await api.updateJobStatus(id, jobStatus, billStatus, billNo, billDate, remarks);
     await refreshData();
     setRefreshTick((t) => t + 1);
     setSelectedJob((prev) =>
-      prev && prev.id === id ? { ...prev, jobStatus, billStatus, billNo, billDate } : prev
+      prev && prev.id === id ? { ...prev, jobStatus, billStatus, billNo, billDate, remarks } : prev
     );
-    showToast("Updated job & billing status");
+    showToast("Saved status & remarks");
   }
 
   async function handleConfirmDelete() {
@@ -148,6 +159,7 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setEditingJob(null);
                   setTab("history");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
@@ -161,6 +173,7 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setEditingJob(null);
                   setTab("stock-ledger");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
@@ -174,6 +187,7 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setEditingJob(null);
                   setTab("fy-bills");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
@@ -187,11 +201,12 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setEditingJob(null);
                   setFormMode("new");
                   setTab("new-job");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  tab === "new-job" && formMode === "new"
+                  tab === "new-job" && formMode === "new" && !editingJob
                     ? "bg-indigo-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
@@ -201,11 +216,12 @@ export default function App() {
               <button
                 onClick={() => {
                   setCloneSource(null);
+                  setEditingJob(null);
                   setFormMode("backfill");
                   setTab("new-job");
                 }}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  tab === "new-job" && formMode === "backfill"
+                  tab === "new-job" && formMode === "backfill" && !editingJob
                     ? "bg-amber-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
@@ -255,15 +271,18 @@ export default function App() {
             onBillStatusFilterChange={setBillStatusFilter}
             onNewJob={() => {
               setCloneSource(null);
+              setEditingJob(null);
               setFormMode("new");
               setTab("new-job");
             }}
             onBackfillJob={() => {
               setCloneSource(null);
+              setEditingJob(null);
               setFormMode("backfill");
               setTab("new-job");
             }}
             onViewJob={setSelectedJob}
+            onEditJob={handleEdit}
             onPrintJob={setPrintJob}
             onCloneJob={handleClone}
             onRequestDelete={setPendingDelete}
@@ -281,19 +300,22 @@ export default function App() {
             mode={formMode}
             clients={clients}
             initialClone={cloneSource}
-            onModeChange={(nextMode) => {
+            editingJob={editingJob}
+            onSaved={async (serialNo, jobNo, isEdit) => {
               setCloneSource(null);
-              setFormMode(nextMode);
-            }}
-            onSaved={async (serialNo, jobNo) => {
-              setCloneSource(null);
+              setEditingJob(null);
               setTab("history");
               await refreshData();
               setRefreshTick((t) => t + 1);
-              showToast(`Saved Order Sr. #${serialNo} (Job #${jobNo}) & updated stock ledger`);
+              showToast(
+                isEdit
+                  ? `Updated Order Sr. #${serialNo} (Job #${jobNo})`
+                  : `Saved Order Sr. #${serialNo} (Job #${jobNo}) & updated stock ledger`
+              );
             }}
             onCancel={() => {
               setCloneSource(null);
+              setEditingJob(null);
               setTab("history");
             }}
           />
@@ -305,6 +327,7 @@ export default function App() {
         <JobDetailModal
           job={selectedJob}
           onClose={() => setSelectedJob(null)}
+          onEdit={handleEdit}
           onPrint={(j) => {
             setSelectedJob(null);
             setPrintJob(j);

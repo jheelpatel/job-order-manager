@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sparkles, Save, RotateCcw, ArchiveRestore, PlusCircle, Plus, Trash2 } from "lucide-react";
+import { Sparkles, Save, RotateCcw, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import { calcProcessAmount, DEFAULT_PROCESSES, formatCurrency } from "../lib/calc";
@@ -10,8 +10,8 @@ interface Props {
   mode: FormMode;
   clients: string[];
   initialClone?: JobOrder | null;
-  onModeChange: (mode: FormMode) => void;
-  onSaved: (serialNo: string, jobNo: string) => void;
+  editingJob?: JobOrder | null;
+  onSaved: (serialNo: string, jobNo: string, isEdit: boolean) => void;
   onCancel: () => void;
 }
 
@@ -22,11 +22,11 @@ function formatShortDate(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
 }
 
-function buildEmptyJob(nextJobNo: string, nextSerialNo: string, mode: FormMode): JobOrder {
+function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
   const today = new Date().toISOString().slice(0, 10);
   const isBackfill = mode === "backfill";
   return {
-    jobNo: isBackfill ? "" : nextJobNo,
+    jobNo: "",
     orderDate: today,
     month: `${today.slice(5, 7)}/${today.slice(0, 4)}`,
     serialNo: isBackfill ? "" : nextSerialNo,
@@ -34,19 +34,19 @@ function buildEmptyJob(nextJobNo: string, nextSerialNo: string, mode: FormMode):
     reqQty: 0,
     partyName: "",
     jobName: "",
-    colorSpec: "4 Color (CMYK)",
+    colorSpec: "",
     spColor: "",
-    materialName: "SBS (Solid Bleached Sulfate)",
-    gsm: 350,
+    materialName: "",
+    gsm: 0,
     paperRate: 0,
     prevPaperRate: "",
     paperSupplier: "",
     sheets: 0,
-    part: 2,
+    part: 0,
     printQty: 0,
-    ups: 2,
-    materialSizeLw: "22 x 28",
-    jobSizeLw: "14 x 22",
+    ups: 0,
+    materialSizeLw: "",
+    jobSizeLw: "",
     corrugationSize: "",
     corrugationGsm: "",
     reelDecal: "",
@@ -58,12 +58,28 @@ function buildEmptyJob(nextJobNo: string, nextSerialNo: string, mode: FormMode):
     finalSupply: null,
     supplyRate: 0,
     prevSupplyRate: "",
-    stockPrintingPlace: "Uline Multi print",
+    stockPrintingPlace: "",
     stockOpening: 0,
     stockInward: 0,
     stockInwardDate: today,
     stockIssuedDate: today,
     processes: DEFAULT_PROCESSES.map((p) => ({ ...p })),
+  };
+}
+
+function hydrateJobForEdit(src: JobOrder): JobOrder {
+  return {
+    ...src,
+    processes: [
+      ...DEFAULT_PROCESSES.map((def) => {
+        const match = src.processes.find((p) => p.processName === def.processName);
+        if (!match) return { ...def };
+        return { ...match, amount: calcProcessAmount(match) };
+      }),
+      ...src.processes
+        .filter((p) => !DEFAULT_PROCESSES.some((d) => d.processName === p.processName))
+        .map((custom) => ({ ...custom, amount: calcProcessAmount(custom) })),
+    ],
   };
 }
 
@@ -127,13 +143,15 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
   };
 }
 
-export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved, onCancel }: Props) {
-  const [form, setForm] = useState<JobOrder>(() => buildEmptyJob("", "", mode));
+export function NewJobForm({ mode, clients, initialClone, editingJob, onSaved, onCancel }: Props) {
+  const [form, setForm] = useState<JobOrder>(() =>
+    editingJob ? hydrateJobForEdit(editingJob) : buildEmptyJob("", mode)
+  );
   const [suggestedJobNo, setSuggestedJobNo] = useState("");
   const [matchedPrev, setMatchedPrev] = useState<JobOrder | null>(null);
   const [lastAppliedId, setLastAppliedId] = useState<number | null>(null);
-  const [pressOverridden, setPressOverridden] = useState(false);
-  const [liveOpeningStock, setLiveOpeningStock] = useState<number>(0);
+  const [pressOverridden, setPressOverridden] = useState(Boolean(editingJob?.stockPrintingPlace));
+  const [liveOpeningStock, setLiveOpeningStock] = useState<number>(editingJob?.stockOpening ?? 0);
   const [suggestions, setSuggestions] = useState<FormSuggestions>({
     parties: [],
     jobNames: [],
@@ -150,6 +168,8 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const isEditing = Boolean(editingJob?.id);
+
   useEffect(() => {
     let active = true;
     api.getFormSuggestions().then((s) => {
@@ -161,11 +181,19 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
   }, []);
 
   useEffect(() => {
+    if (editingJob) {
+      setForm(hydrateJobForEdit(editingJob));
+      setPressOverridden(Boolean(editingJob.stockPrintingPlace));
+      setLiveOpeningStock(editingJob.stockOpening ?? 0);
+      setMatchedPrev(null);
+      setLastAppliedId(editingJob.id ?? null);
+      return;
+    }
     let active = true;
     api.getNextNumbers().then(({ nextJobNo, nextSerialNo }) => {
       if (!active) return;
       setSuggestedJobNo(nextJobNo);
-      const base = buildEmptyJob(nextJobNo, nextSerialNo, mode);
+      const base = buildEmptyJob(nextSerialNo, mode);
       if (initialClone) {
         setForm(applyPreviousOrder(base, initialClone));
         setLastAppliedId(initialClone.id ?? null);
@@ -173,12 +201,13 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
         setForm(base);
         setLastAppliedId(null);
       }
+      setPressOverridden(false);
       setMatchedPrev(null);
     });
     return () => {
       active = false;
     };
-  }, [initialClone, mode]);
+  }, [initialClone, editingJob, mode]);
 
   // Auto-sync Offsite Printing Place from Offset Printing supplier in Section 3 (unless overridden)
   const offsetSupplier =
@@ -194,6 +223,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
 
   // Auto-lookup live Opening Stock from SQLite for (Printing Place + Material + Size + GSM)
   useEffect(() => {
+    if (isEditing) return;
     const place = (form.stockPrintingPlace || offsetSupplier).trim();
     if (!place || !form.materialName.trim() || !form.materialSizeLw.trim()) {
       setLiveOpeningStock(0);
@@ -208,20 +238,18 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
         });
     }, 200);
     return () => clearTimeout(timer);
-  }, [form.stockPrintingPlace, offsetSupplier, form.materialName, form.materialSizeLw, form.gsm]);
+  }, [isEditing, form.stockPrintingPlace, offsetSupplier, form.materialName, form.materialSizeLw, form.gsm]);
 
-  // Smart lookup for older jobs by Job No., Product Code, or Party Name + Job Name
+  // Only look up older jobs when the user explicitly enters a Job Number (and not while editing)
   useEffect(() => {
-    const hasLookupKey =
-      form.jobNo.trim() !== "" || form.proCode.trim() !== "" || form.partyName.trim() !== "";
-    if (!hasLookupKey) {
+    if (isEditing || !form.jobNo.trim()) {
       setMatchedPrev(null);
       return;
     }
 
     const timer = setTimeout(() => {
       api
-        .findPreviousJob(form.jobNo, form.proCode, form.partyName, form.jobName, form.orderDate)
+        .findPreviousJob(form.jobNo, "", "", "", form.orderDate)
         .then((match) => {
           if (match && match.id !== lastAppliedId && match.serialNo !== form.serialNo) {
             setMatchedPrev(match);
@@ -232,7 +260,7 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [form.jobNo, form.proCode, form.partyName, form.jobName, form.orderDate, form.serialNo, lastAppliedId]);
+  }, [isEditing, form.jobNo, form.orderDate, form.serialNo, lastAppliedId]);
 
   function setField<K extends keyof JobOrder>(key: K, val: JobOrder[K]) {
     setForm((prev) => {
@@ -292,9 +320,15 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
   }
 
   async function handleReset() {
+    if (editingJob) {
+      setForm(hydrateJobForEdit(editingJob));
+      setError("");
+      return;
+    }
     const { nextJobNo, nextSerialNo } = await api.getNextNumbers();
     setSuggestedJobNo(nextJobNo);
-    setForm(buildEmptyJob(nextJobNo, nextSerialNo, mode));
+    setForm(buildEmptyJob(nextSerialNo, mode));
+    setPressOverridden(false);
     setMatchedPrev(null);
     setLastAppliedId(null);
     setError("");
@@ -321,8 +355,13 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
           (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
         ),
       };
-      await api.createJob(cleanedForm);
-      onSaved(form.serialNo, form.jobNo);
+      if (isEditing) {
+        await api.updateJob(cleanedForm);
+        onSaved(form.serialNo, form.jobNo, true);
+      } else {
+        await api.createJob(cleanedForm);
+        onSaved(form.serialNo, form.jobNo, false);
+      }
     } catch (err) {
       const msg = String(err);
       if (msg.toLowerCase().includes("unique") || msg.toLowerCase().includes("serial")) {
@@ -340,54 +379,46 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      {/* Header + Mode Switcher */}
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
-            {isBackfill ? "Digitize Historical Job Order" : "New Job Order"}
+            {isEditing
+              ? `Edit Job Order — Sr. #${form.serialNo}`
+              : isBackfill
+                ? "Digitize Historical Job Order"
+                : "New Job Order"}
           </h2>
           <p className="text-xs text-slate-500">
-            {isBackfill
-              ? "Enter an older paper job order with its original Serial No., Job No., and past date to build your history."
-              : "Type an existing Job No., Product Code, or Party Name to auto-prefill specs and previous rates."}
+            {isEditing
+              ? "Update any specs, process rates, stock ledger values, or remarks while this job is In Progress."
+              : isBackfill
+                ? "Enter an older paper job order with its original Serial No., Job No., and past date to build your history."
+                : "Enter a previous Job No. to pre-fill specs and previous rates, or enter a new Job No. to start fresh."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => onModeChange("new")}
-              className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-medium transition cursor-pointer ${
-                !isBackfill ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <PlusCircle className="w-3.5 h-3.5" /> New Order
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange("backfill")}
-              className={`inline-flex items-center gap-1 px-3 py-1 rounded-md font-medium transition cursor-pointer ${
-                isBackfill ? "bg-white text-amber-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <ArchiveRestore className="w-3.5 h-3.5" /> Digitize Past Job
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={handleReset}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-white cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Clear
+            <RotateCcw className="w-3.5 h-3.5" /> {isEditing ? "Reset Changes" : "Clear"}
           </button>
           <button
             type="submit"
             disabled={saving}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" /> {saving ? "Saving..." : isBackfill ? "Save Historical Job" : "Save Job Order"}
+            <Save className="w-3.5 h-3.5" />{" "}
+            {saving
+              ? "Saving..."
+              : isEditing
+                ? "Save Changes"
+                : isBackfill
+                  ? "Save Historical Job"
+                  : "Save Job Order"}
           </button>
         </div>
       </div>
@@ -735,6 +766,19 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
             />
           </div>
         </div>
+
+        <div>
+          <label className="block text-xs text-slate-500 mb-1">
+            Remarks / Notes <span className="text-slate-400">(remains editable even after billing)</span>
+          </label>
+          <textarea
+            rows={2}
+            value={form.remarks}
+            onChange={(e) => setField("remarks", e.target.value)}
+            placeholder="Special printing instructions, delivery notes, or billing remarks..."
+            className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs resize-y"
+          />
+        </div>
       </div>
 
       {/* Section 3: Production Process & Outsource Rate Ledger */}
@@ -1022,7 +1066,14 @@ export function NewJobForm({ mode, clients, initialClone, onModeChange, onSaved,
           disabled={saving}
           className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
         >
-          <Save className="w-3.5 h-3.5" /> {saving ? "Saving..." : isBackfill ? "Save Historical Job" : "Save Job Order"}
+          <Save className="w-3.5 h-3.5" />{" "}
+          {saving
+            ? "Saving..."
+            : isEditing
+              ? "Save Changes"
+              : isBackfill
+                ? "Save Historical Job"
+                : "Save Job Order"}
         </button>
       </div>
 

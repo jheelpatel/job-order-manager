@@ -27,6 +27,12 @@ fn create_job(state: State<'_, AppState>, job: JobOrder) -> Result<i64, String> 
 }
 
 #[tauri::command]
+fn update_job(state: State<'_, AppState>, job: JobOrder) -> Result<(), String> {
+    let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::update_job(&mut conn, &job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn update_job_status(
     state: State<'_, AppState>,
     id: i64,
@@ -34,9 +40,10 @@ fn update_job_status(
     bill_status: String,
     bill_no: String,
     bill_date: String,
+    remarks: String,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no, &bill_date)
+    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no, &bill_date, &remarks)
         .map_err(|e| e.to_string())
 }
 
@@ -157,6 +164,7 @@ pub fn run() {
             list_jobs,
             list_jobs_by_fy,
             create_job,
+            update_job,
             update_job_status,
             delete_job,
             delete_jobs,

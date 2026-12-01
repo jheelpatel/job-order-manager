@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Printer, Copy, Eye, Plus, Search, ArchiveRestore, Trash2 } from "lucide-react";
+import { Printer, Copy, Eye, Plus, Search, ArchiveRestore, Trash2, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
 import { formatCurrency, jobProcessTotal } from "../lib/calc";
 
@@ -15,6 +15,7 @@ interface Props {
   onNewJob: () => void;
   onBackfillJob: () => void;
   onViewJob: (job: JobOrder) => void;
+  onEditJob: (job: JobOrder) => void;
   onPrintJob: (job: JobOrder) => void;
   onCloneJob: (job: JobOrder) => void;
   onRequestDelete: (jobsToDelete: JobOrder[]) => void;
@@ -46,6 +47,7 @@ export function JobHistoryView({
   onNewJob,
   onBackfillJob,
   onViewJob,
+  onEditJob,
   onPrintJob,
   onCloneJob,
   onRequestDelete,
@@ -315,6 +317,15 @@ export function JobHistoryView({
                         >
                           <Eye className="w-3.5 h-3.5" /> View
                         </button>
+                        {job.jobStatus === "In Progress" && (
+                          <button
+                            onClick={() => onEditJob(job)}
+                            title="Edit in-progress job order"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                        )}
                         <button
                           onClick={() => onPrintJob(job)}
                           title="Print / Save as PDF"

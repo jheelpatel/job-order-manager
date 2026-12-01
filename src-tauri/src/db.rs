@@ -652,11 +652,178 @@ pub fn update_job_status(
     bill_status: &str,
     bill_no: &str,
     bill_date: &str,
+    remarks: &str,
 ) -> Result<()> {
     conn.execute(
-        "UPDATE job_orders SET job_status = ?1, bill_status = ?2, bill_no = ?3, bill_date = ?4 WHERE id = ?5",
-        params![job_status, bill_status, bill_no, bill_date, id],
+        "UPDATE job_orders
+         SET job_status = ?1, bill_status = ?2, bill_no = ?3, bill_date = ?4, remarks = ?5
+         WHERE id = ?6",
+        params![job_status, bill_status, bill_no, bill_date, remarks, id],
     )?;
+    Ok(())
+}
+
+pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
+    let job_id = job
+        .id
+        .ok_or_else(|| rusqlite::Error::InvalidParameterName("Missing job id".into()))?;
+    let tx = conn.transaction()?;
+    let client_id = ensure_client(&tx, &job.party_name)?;
+
+    tx.execute(
+        "UPDATE job_orders SET
+            job_no = ?1, serial_no = ?2, pro_code = ?3, order_date = ?4, month = ?5,
+            client_id = ?6, job_name = ?7, color_spec = ?8, sp_color = ?9,
+            material_name = ?10, gsm = ?11, paper_rate = ?12, prev_paper_rate = ?13,
+            paper_supplier = ?14, req_qty = ?15, sheets = ?16, part = ?17,
+            print_qty = ?18, ups = ?19, material_size_lw = ?20, job_size_lw = ?21,
+            corrugation_size = ?22, corrugation_gsm = ?23, reel_decal = ?24,
+            remarks = ?25, job_status = ?26, bill_status = ?27, bill_no = ?28,
+            bill_date = ?29, final_supply = ?30, supply_rate = ?31, prev_supply_rate = ?32,
+            stock_printing_place = ?33, stock_opening = ?34, stock_inward = ?35,
+            stock_inward_date = ?36, stock_issued_date = ?37
+         WHERE id = ?38",
+        params![
+            job.job_no.trim(),
+            job.serial_no.trim(),
+            job.pro_code.trim(),
+            job.order_date,
+            job.month,
+            client_id,
+            job.job_name.trim(),
+            job.color_spec,
+            job.sp_color,
+            job.material_name,
+            job.gsm,
+            job.paper_rate,
+            job.prev_paper_rate,
+            job.paper_supplier,
+            job.req_qty,
+            job.sheets,
+            job.part,
+            job.print_qty,
+            job.ups,
+            job.material_size_lw,
+            job.job_size_lw,
+            job.corrugation_size,
+            job.corrugation_gsm,
+            job.reel_decal,
+            job.remarks,
+            job.job_status,
+            job.bill_status,
+            job.bill_no,
+            job.bill_date,
+            job.final_supply,
+            job.supply_rate,
+            job.prev_supply_rate,
+            job.stock_printing_place.trim(),
+            job.stock_opening,
+            job.stock_inward,
+            job.stock_inward_date,
+            job.stock_issued_date,
+            job_id,
+        ],
+    )?;
+
+    // Replace processes
+    tx.execute("DELETE FROM job_processes WHERE job_order_id = ?1", params![job_id])?;
+    for p in &job.processes {
+        let supplier_id = ensure_supplier(&tx, &p.supplier)?;
+        tx.execute(
+            "INSERT INTO job_processes (
+                job_order_id, process_name, supplier_id, supplier_name,
+                size_lw, calc_mode, qty, rate, amount, prev_rate
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                job_id,
+                p.process_name,
+                supplier_id,
+                p.supplier,
+                p.size_lw,
+                p.calc_mode,
+                p.qty,
+                p.rate,
+                p.amount,
+                p.prev_rate,
+            ],
+        )?;
+    }
+
+    // Refresh linked stock ledger entries
+    tx.execute("DELETE FROM stock_ledger WHERE job_order_id = ?1", params![job_id])?;
+    let printing_place = if !job.stock_printing_place.trim().is_empty() {
+        job.stock_printing_place.trim().to_string()
+    } else {
+        job.processes
+            .iter()
+            .find(|p| p.process_name.eq_ignore_ascii_case("Offset Printing") && !p.supplier.trim().is_empty())
+            .map(|p| p.supplier.trim().to_string())
+            .unwrap_or_default()
+    };
+
+    if !printing_place.is_empty() && !job.material_name.trim().is_empty() && !job.material_size_lw.trim().is_empty() {
+        if job.stock_inward > 0 {
+            let inw_date = if job.stock_inward_date.trim().is_empty() {
+                job.order_date.as_str()
+            } else {
+                job.stock_inward_date.as_str()
+            };
+            let ref_note = format!(
+                "Sr. #{} • Job #{} ({})",
+                job.serial_no.trim(),
+                job.job_no.trim(),
+                job.paper_supplier.trim()
+            );
+            tx.execute(
+                "INSERT INTO stock_ledger (
+                    job_order_id, printing_place, material_name, size_lw, gsm,
+                    entry_type, sheets_in, sheets_out, entry_date, reference_note
+                ) VALUES (?1, ?2, ?3, ?4, ?5, 'Purchase / Inward', ?6, 0, ?7, ?8)",
+                params![
+                    job_id,
+                    printing_place,
+                    job.material_name.trim(),
+                    job.material_size_lw.trim(),
+                    job.gsm,
+                    job.stock_inward,
+                    inw_date,
+                    ref_note,
+                ],
+            )?;
+        }
+
+        if job.sheets > 0 {
+            let iss_date = if job.stock_issued_date.trim().is_empty() {
+                job.order_date.as_str()
+            } else {
+                job.stock_issued_date.as_str()
+            };
+            let ref_note = format!(
+                "Sr. #{} • Job #{} ({})",
+                job.serial_no.trim(),
+                job.job_no.trim(),
+                job.job_name.trim()
+            );
+            tx.execute(
+                "INSERT INTO stock_ledger (
+                    job_order_id, printing_place, material_name, size_lw, gsm,
+                    entry_type, sheets_in, sheets_out, entry_date, reference_note
+                ) VALUES (?1, ?2, ?3, ?4, ?5, 'Issued to Machine', 0, ?6, ?7, ?8)",
+                params![
+                    job_id,
+                    printing_place,
+                    job.material_name.trim(),
+                    job.material_size_lw.trim(),
+                    job.gsm,
+                    job.sheets,
+                    iss_date,
+                    ref_note,
+                ],
+            )?;
+        }
+    }
+
+    tx.commit()?;
     Ok(())
 }
 

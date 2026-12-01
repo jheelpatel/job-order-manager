@@ -1,14 +1,14 @@
 import type { JobOrder, JobProcess } from "../types";
 
 export const DEFAULT_PROCESSES: JobProcess[] = [
-  { processName: "CTP Plate", supplier: "Avision", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Offset Printing", supplier: "Uline Multi print", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Matt Lamination", supplier: "Amrut Lamination", sizeLw: "12.50x21.75", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Matt Thermal Lamination", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Blister Coating", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Corrugation Pasting", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Die Cutting / Punching", supplier: "Laxmi Punching", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Folder Gluer / Side Pasting", supplier: "Shri Harsidhdhi", sizeLw: "", calcMode: "per1000", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "CTP Plate", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Offset Printing", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Matt Lamination", supplier: "", sizeLw: "", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Matt Thermal Lamination", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Blister Coating", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Corrugation Pasting", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Die Cutting / Punching", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Folder Gluer / Side Pasting", supplier: "", sizeLw: "", calcMode: "per1000", qty: null, rate: null, amount: 0, prevRate: "" },
 ];
 
 export function calcProcessAmount(p: JobProcess): number {

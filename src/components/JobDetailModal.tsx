@@ -1,32 +1,42 @@
 import { useState } from "react";
-import { Printer, Copy, Trash2, X, Check } from "lucide-react";
+import { Printer, Copy, Trash2, X, Check, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
 import { formatCurrency, jobProcessTotal } from "../lib/calc";
 
 interface Props {
   job: JobOrder;
   onClose: () => void;
+  onEdit: (job: JobOrder) => void;
   onPrint: (job: JobOrder) => void;
   onClone: (job: JobOrder) => void;
-  onUpdateStatus: (id: number, jobStatus: string, billStatus: string, billNo: string, billDate: string) => Promise<void>;
+  onUpdateStatus: (
+    id: number,
+    jobStatus: string,
+    billStatus: string,
+    billNo: string,
+    billDate: string,
+    remarks: string
+  ) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
-export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus, onDelete }: Props) {
+export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdateStatus, onDelete }: Props) {
   const [jobStatus, setJobStatus] = useState(job.jobStatus);
   const [billStatus, setBillStatus] = useState(job.billStatus);
   const [billNo, setBillNo] = useState(job.billNo);
   const [billDate, setBillDate] = useState(job.billDate || "");
+  const [remarks, setRemarks] = useState(job.remarks || "");
   const [saving, setSaving] = useState(false);
 
   const totalProc = jobProcessTotal(job);
   const activeProcesses = job.processes.filter((p) => p.supplier || p.amount > 0);
+  const canFullEdit = job.jobStatus === "In Progress";
 
   async function handleSaveStatus() {
     if (!job.id) return;
     setSaving(true);
     try {
-      await onUpdateStatus(job.id, jobStatus, billStatus, billNo, billDate);
+      await onUpdateStatus(job.id, jobStatus, billStatus, billNo, billDate, remarks);
     } finally {
       setSaving(false);
     }
@@ -45,6 +55,14 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {canFullEdit && (
+              <button
+                onClick={() => onEdit(job)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit Job
+              </button>
+            )}
             <button
               onClick={() => onPrint(job)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:border-indigo-500 cursor-pointer"
@@ -67,57 +85,72 @@ export function JobDetailModal({ job, onClose, onPrint, onClone, onUpdateStatus,
         </div>
 
         <div className="p-6 space-y-5 text-xs">
-          {/* Quick Status Update Bar */}
-          <div className="flex flex-wrap items-end gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">Job Status</label>
-              <select
-                value={jobStatus}
-                onChange={(e) => setJobStatus(e.target.value)}
-                className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+          {/* Quick Status & Always-Editable Remarks Bar */}
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">Job Status</label>
+                <select
+                  value={jobStatus}
+                  onChange={(e) => setJobStatus(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                >
+                  <option value="In Progress">In Progress</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Status</label>
+                <select
+                  value={billStatus}
+                  onChange={(e) => setBillStatus(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                >
+                  <option value="Bill Pending">Bill Pending</option>
+                  <option value="Billed">Billed</option>
+                </select>
+              </div>
+              <div className="flex-1 min-w-[140px]">
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill No.</label>
+                <input
+                  type="text"
+                  value={billNo}
+                  onChange={(e) => setBillNo(e.target.value)}
+                  placeholder="e.g. INV-2026-901"
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Date</label>
+                <input
+                  type="date"
+                  value={billDate}
+                  onChange={(e) => setBillDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                />
+              </div>
+              <button
+                onClick={handleSaveStatus}
+                disabled={saving}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
               >
-                <option value="In Progress">In Progress</option>
-                <option value="Pending">Pending</option>
-                <option value="Completed">Completed</option>
-              </select>
+                <Check className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Save Status & Notes"}
+              </button>
             </div>
+
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Status</label>
-              <select
-                value={billStatus}
-                onChange={(e) => setBillStatus(e.target.value)}
-                className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-              >
-                <option value="Bill Pending">Bill Pending</option>
-                <option value="Billed">Billed</option>
-              </select>
-            </div>
-            <div className="flex-1 min-w-[140px]">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill No.</label>
-              <input
-                type="text"
-                value={billNo}
-                onChange={(e) => setBillNo(e.target.value)}
-                placeholder="e.g. INV-2026-901"
-                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                Remarks / Notes <span className="text-slate-400 font-normal">(always editable, even after billed)</span>
+              </label>
+              <textarea
+                rows={2}
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                placeholder="Add delivery notes, client instructions, payment follow-ups..."
+                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs resize-y"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Date</label>
-              <input
-                type="date"
-                value={billDate}
-                onChange={(e) => setBillDate(e.target.value)}
-                className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-              />
-            </div>
-            <button
-              onClick={handleSaveStatus}
-              disabled={saving}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Update Status"}
-            </button>
           </div>
 
           {/* Specs Grid */}

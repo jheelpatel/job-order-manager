@@ -237,18 +237,72 @@ export const api = {
     return nextId;
   },
 
+  async updateJob(job: JobOrder): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke<void>("update_job", { job });
+    }
+    const all = readLocalJobs();
+    if (all.some((existing) => existing.id !== job.id && existing.serialNo.trim() === job.serialNo.trim())) {
+      throw new Error(`Serial No. "${job.serialNo}" already exists. Serial Number must be unique.`);
+    }
+    writeLocalJobs(all.map((j) => (j.id === job.id ? { ...job } : j)));
+
+    // Refresh linked stock entries in localStorage
+    const stock = readLocalStock().filter((s) => s.jobOrderId !== job.id);
+    const printingPlace =
+      (job.stockPrintingPlace || "").trim() ||
+      (job.processes.find((p) => p.processName.toLowerCase() === "offset printing")?.supplier || "").trim();
+    if (job.id && printingPlace && job.materialName.trim() && job.materialSizeLw.trim()) {
+      let nextStockId = stock.reduce((m, s) => Math.max(m, s.id ?? 0), 0);
+      if ((job.stockInward || 0) > 0) {
+        nextStockId += 1;
+        stock.push({
+          id: nextStockId,
+          jobOrderId: job.id,
+          printingPlace,
+          materialName: job.materialName.trim(),
+          sizeLw: job.materialSizeLw.trim(),
+          gsm: job.gsm,
+          entryType: "Purchase / Inward",
+          sheetsIn: job.stockInward || 0,
+          sheetsOut: 0,
+          entryDate: job.stockInwardDate || job.orderDate,
+          referenceNote: `Sr. #${job.serialNo} • Job #${job.jobNo} (${job.paperSupplier})`,
+        });
+      }
+      if ((job.sheets || 0) > 0) {
+        nextStockId += 1;
+        stock.push({
+          id: nextStockId,
+          jobOrderId: job.id,
+          printingPlace,
+          materialName: job.materialName.trim(),
+          sizeLw: job.materialSizeLw.trim(),
+          gsm: job.gsm,
+          entryType: "Issued to Machine",
+          sheetsIn: 0,
+          sheetsOut: job.sheets,
+          entryDate: job.stockIssuedDate || job.orderDate,
+          referenceNote: `Sr. #${job.serialNo} • Job #${job.jobNo} (${job.jobName})`,
+        });
+      }
+    }
+    writeLocalStock(stock);
+  },
+
   async updateJobStatus(
     id: number,
     jobStatus: string,
     billStatus: string,
     billNo: string,
-    billDate: string
+    billDate: string,
+    remarks: string
   ): Promise<void> {
     if (isTauriRuntime()) {
-      return invoke<void>("update_job_status", { id, jobStatus, billStatus, billNo, billDate });
+      return invoke<void>("update_job_status", { id, jobStatus, billStatus, billNo, billDate, remarks });
     }
     const all = readLocalJobs().map((j) =>
-      j.id === id ? { ...j, jobStatus, billStatus, billNo, billDate } : j
+      j.id === id ? { ...j, jobStatus, billStatus, billNo, billDate, remarks } : j
     );
     writeLocalJobs(all);
   },
