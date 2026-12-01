@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Printer, Copy, Eye, Plus, Search, ArchiveRestore, Trash2, Pencil } from "lucide-react";
+import { Printer, Copy, Eye, Search, Trash2, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
 import { formatCurrency, jobProcessTotal } from "../lib/calc";
 
@@ -12,8 +12,6 @@ interface Props {
   onSearchChange: (v: string) => void;
   onJobStatusFilterChange: (v: string) => void;
   onBillStatusFilterChange: (v: string) => void;
-  onNewJob: () => void;
-  onBackfillJob: () => void;
   onViewJob: (job: JobOrder) => void;
   onEditJob: (job: JobOrder) => void;
   onPrintJob: (job: JobOrder) => void;
@@ -44,8 +42,6 @@ export function JobHistoryView({
   onSearchChange,
   onJobStatusFilterChange,
   onBillStatusFilterChange,
-  onNewJob,
-  onBackfillJob,
   onViewJob,
   onEditJob,
   onPrintJob,
@@ -156,22 +152,6 @@ export function JobHistoryView({
               <option value="Bill Pending">Bill Pending</option>
               <option value="Billed">Billed</option>
             </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onBackfillJob}
-              title="Enter an older paper job order into the system"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:border-indigo-400 hover:text-indigo-700 transition cursor-pointer"
-            >
-              <ArchiveRestore className="w-4 h-4" /> Digitize Past Job
-            </button>
-            <button
-              onClick={onNewJob}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> New Job Order
-            </button>
           </div>
         </div>
 

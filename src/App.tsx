@@ -267,18 +267,6 @@ export default function App() {
             onSearchChange={setSearch}
             onJobStatusFilterChange={setJobStatusFilter}
             onBillStatusFilterChange={setBillStatusFilter}
-            onNewJob={() => {
-              setCloneSource(null);
-              setEditingJob(null);
-              setFormMode("new");
-              setTab("new-job");
-            }}
-            onBackfillJob={() => {
-              setCloneSource(null);
-              setEditingJob(null);
-              setFormMode("backfill");
-              setTab("new-job");
-            }}
             onViewJob={setSelectedJob}
             onEditJob={handleEdit}
             onPrintJob={setPrintJob}
