@@ -1,13 +1,31 @@
 import type { JobOrder, JobProcess } from "../types";
 
+export const LAMINATION_INDEX = 2;
+
+export const LAMINATION_NAMES = [
+  "Matt Lamination",
+  "Matt Thermal Lamination",
+  "Gloss Lamination",
+  "Gloss Thermal Lamination",
+] as const;
+
+export function isLaminationProcess(name: string): boolean {
+  const lower = (name || "").trim().toLowerCase();
+  return lower.includes("lamination");
+}
+
+export function normalizeProcessKey(name: string): string {
+  const lower = (name || "").trim().toLowerCase();
+  return lower.includes("lamination") ? "lamination" : lower;
+}
+
 export const DEFAULT_PROCESSES: JobProcess[] = [
-  { processName: "CTP Plate", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Offset Printing", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Matt Lamination", supplier: "", sizeLw: "", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Matt Thermal Lamination", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Blister Coating", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Corrugation Pasting", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Die Cutting / Punching", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "CTP Plate", supplier: "", sizeLw: "605 x 745", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Offset Printing", supplier: "", sizeLw: "605 x 745", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Matt Lamination", supplier: "", sizeLw: "14 x 22", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Blister Coating", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Corrugation Pasting", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Die Cutting / Punching", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
   { processName: "Folder Gluer / Side Pasting", supplier: "", sizeLw: "", calcMode: "per1000", qty: null, rate: null, amount: 0, prevRate: "" },
 ];
 

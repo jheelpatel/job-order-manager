@@ -2,7 +2,14 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { Sparkles, Save, RotateCcw, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
-import { calcProcessAmount, DEFAULT_PROCESSES, formatCurrency } from "../lib/calc";
+import {
+  calcProcessAmount,
+  DEFAULT_PROCESSES,
+  formatCurrency,
+  isLaminationProcess,
+  LAMINATION_INDEX,
+  normalizeProcessKey,
+} from "../lib/calc";
 
 export type FormMode = "new" | "backfill";
 
@@ -49,7 +56,7 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     part: 0,
     printQty: 0,
     ups: 0,
-    materialSizeLw: "",
+    materialSizeLw: "605 x 745",
     jobSizeLw: "",
     corrugationSize: "",
     corrugationGsm: "",
@@ -71,17 +78,37 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
   };
 }
 
+function findBestLaminationProcess(processes: JobProcess[]): JobProcess | undefined {
+  const matches = processes.filter((p) => isLaminationProcess(p.processName));
+  if (matches.length === 0) return undefined;
+  return (
+    matches.find((p) => (p.amount || 0) > 0 || p.supplier.trim() !== "" || p.qty != null || p.rate != null) ??
+    matches[0]
+  );
+}
+
 function hydrateJobForEdit(src: JobOrder): JobOrder {
+  const lamMatch = findBestLaminationProcess(src.processes);
   return {
     ...src,
     processes: [
-      ...DEFAULT_PROCESSES.map((def) => {
+      ...DEFAULT_PROCESSES.map((def, idx) => {
+        if (idx === LAMINATION_INDEX) {
+          if (!lamMatch) {
+            return { ...def, processName: "No Lamination", amount: 0 };
+          }
+          return { ...lamMatch, amount: calcProcessAmount(lamMatch) };
+        }
         const match = src.processes.find((p) => p.processName === def.processName);
         if (!match) return { ...def };
         return { ...match, amount: calcProcessAmount(match) };
       }),
       ...src.processes
-        .filter((p) => !DEFAULT_PROCESSES.some((d) => d.processName === p.processName))
+        .filter(
+          (p) =>
+            !isLaminationProcess(p.processName) &&
+            !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
+        )
         .map((custom) => ({ ...custom, amount: calcProcessAmount(custom) })),
     ],
   };
@@ -96,6 +123,7 @@ function hydrateJobForEdit(src: JobOrder): JobOrder {
  */
 function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
   const shortDate = formatShortDate(src.orderDate);
+  const lamMatch = findBestLaminationProcess(src.processes);
   return {
     ...base,
     jobNo: src.jobNo,
@@ -114,14 +142,24 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
     part: src.part,
     printQty: base.printQty || src.printQty,
     ups: src.ups,
-    materialSizeLw: src.materialSizeLw,
+    materialSizeLw: src.materialSizeLw || "605 x 745",
     jobSizeLw: src.jobSizeLw,
     corrugationSize: src.corrugationSize,
     corrugationGsm: src.corrugationGsm,
     supplyRate: src.supplyRate,
     prevSupplyRate: src.supplyRate ? `${src.supplyRate.toFixed(2)} (${shortDate})` : src.prevSupplyRate,
     processes: [
-      ...DEFAULT_PROCESSES.map((def) => {
+      ...DEFAULT_PROCESSES.map((def, idx) => {
+        if (idx === LAMINATION_INDEX) {
+          if (!lamMatch) return { ...def, processName: "No Lamination", amount: 0 };
+          const p: JobProcess = {
+            ...lamMatch,
+            id: undefined,
+            prevRate: lamMatch.rate != null ? `${lamMatch.rate} (${shortDate})` : lamMatch.prevRate,
+          };
+          p.amount = calcProcessAmount(p);
+          return p;
+        }
         const match = src.processes.find((p) => p.processName === def.processName);
         if (!match) return { ...def };
         const p: JobProcess = {
@@ -133,7 +171,11 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
         return p;
       }),
       ...src.processes
-        .filter((p) => !DEFAULT_PROCESSES.some((d) => d.processName === p.processName))
+        .filter(
+          (p) =>
+            !isLaminationProcess(p.processName) &&
+            !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
+        )
         .map((custom) => {
           const p: JobProcess = {
             ...custom,
@@ -164,7 +206,7 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
     f.part > 0 ||
     f.printQty > 0 ||
     f.ups > 0 ||
-    f.materialSizeLw.trim() ||
+    (f.materialSizeLw.trim() && f.materialSizeLw.trim() !== "605 x 745") ||
     f.jobSizeLw.trim() ||
     f.billNo.trim() ||
     f.supplyRate > 0 ||
@@ -178,7 +220,6 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
     (p, idx) =>
       (idx >= DEFAULT_PROCESSES.length && p.processName.trim() !== "") ||
       p.supplier.trim() !== "" ||
-      p.sizeLw.trim() !== "" ||
       (p.qty != null && p.qty > 0) ||
       (p.rate != null && p.rate > 0)
   );
@@ -205,6 +246,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
     materials: [],
     paperSuppliers: [],
     processSuppliers: [],
+    processSuppliersByName: {},
     printingPlaces: [],
     materialSizes: [],
     jobSizes: [],
@@ -336,11 +378,26 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
       const processes = prev.processes.map((p, i) => {
         if (i !== idx) return p;
         const updated = { ...p, ...patch };
-        updated.amount = calcProcessAmount(updated);
+        updated.amount = updated.processName === "No Lamination" ? 0 : calcProcessAmount(updated);
         return updated;
       });
       return { ...prev, processes };
     });
+  }
+
+  function setLaminationOption(finish: "Matt" | "Gloss", thermal: boolean) {
+    const nextName = `${finish}${thermal ? " Thermal" : ""} Lamination`;
+    updateProcess(LAMINATION_INDEX, { processName: nextName });
+  }
+
+  function toggleLaminationNone() {
+    const cur = form.processes[LAMINATION_INDEX];
+    if (!cur) return;
+    if (cur.processName === "No Lamination") {
+      updateProcess(LAMINATION_INDEX, { processName: "Matt Lamination" });
+    } else {
+      updateProcess(LAMINATION_INDEX, { processName: "No Lamination", amount: 0 });
+    }
   }
 
   function addCustomProcess() {
@@ -399,7 +456,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           stockPrintingPlace: (form.stockPrintingPlace || offsetSupplier).trim(),
           stockOpening: liveOpeningStock,
           processes: form.processes.filter(
-            (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
+            (p, i) =>
+              p.processName !== "No Lamination" &&
+              (i < DEFAULT_PROCESSES.length || p.processName.trim() !== "")
           ),
         };
 
@@ -454,7 +513,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         stockPrintingPlace: (form.stockPrintingPlace || offsetSupplier).trim(),
         stockOpening: liveOpeningStock,
         processes: form.processes.filter(
-          (p, i) => i < DEFAULT_PROCESSES.length || p.processName.trim() !== ""
+          (p, i) =>
+            p.processName !== "No Lamination" &&
+            (i < DEFAULT_PROCESSES.length || p.processName.trim() !== "")
         ),
       };
       if (isEditing) {
@@ -913,10 +974,87 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             <tbody className="divide-y divide-slate-100">
               {form.processes.map((p, idx) => {
                 const isCustom = idx >= DEFAULT_PROCESSES.length;
+                const isLamRow = idx === LAMINATION_INDEX;
+                const isLamDisabled = isLamRow && p.processName === "No Lamination";
+                const lamFinish: "Matt" | "Gloss" = p.processName.toLowerCase().includes("gloss") ? "Gloss" : "Matt";
+                const lamThermal = p.processName.toLowerCase().includes("thermal");
+                const procKey = normalizeProcessKey(p.processName);
+                const procSupplierOptions =
+                  suggestions.processSuppliersByName[procKey] ??
+                  (isCustom ? suggestions.processSuppliers : []);
+                const supplierListId = `proc-sup-list-${idx}`;
+
                 return (
-                  <tr key={idx}>
+                  <tr key={idx} className={isLamDisabled ? "opacity-50" : ""}>
                     <td className="py-1.5 pr-2 font-medium whitespace-nowrap text-slate-800">
-                      {isCustom ? (
+                      {isLamRow ? (
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <div className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setLaminationOption("Matt", lamThermal)}
+                                className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                                  !isLamDisabled && lamFinish === "Matt"
+                                    ? "bg-indigo-600 text-white shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                Matt
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLaminationOption("Gloss", lamThermal)}
+                                className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                                  !isLamDisabled && lamFinish === "Gloss"
+                                    ? "bg-indigo-600 text-white shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                Gloss
+                              </button>
+                            </div>
+                            <div className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setLaminationOption(lamFinish, false)}
+                                className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                                  !isLamDisabled && !lamThermal
+                                    ? "bg-indigo-600 text-white shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                Non-Thermal
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLaminationOption(lamFinish, true)}
+                                className={`px-2 py-0.5 rounded font-semibold transition cursor-pointer ${
+                                  !isLamDisabled && lamThermal
+                                    ? "bg-indigo-600 text-white shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                Thermal
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={toggleLaminationNone}
+                              className={`px-2 py-0.5 rounded border text-[11px] font-medium transition cursor-pointer ${
+                                isLamDisabled
+                                  ? "border-indigo-400 bg-indigo-50 text-indigo-700 font-semibold"
+                                  : "border-slate-200 text-slate-500 hover:text-slate-800"
+                              }`}
+                            >
+                              None
+                            </button>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-normal">
+                            {isLamDisabled ? "No Lamination" : p.processName}
+                          </div>
+                        </div>
+                      ) : isCustom ? (
                         <input
                           type="text"
                           list="custom-processes-datalist"
@@ -932,28 +1070,35 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                     <td className="py-1.5 px-1">
                       <input
                         type="text"
-                        list="process-suppliers-datalist"
+                        list={supplierListId}
+                        disabled={isLamDisabled}
                         value={p.supplier}
                         onChange={(e) => updateProcess(idx, { supplier: e.target.value })}
                         placeholder="Supplier / Vendor"
-                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs disabled:bg-slate-100"
                       />
+                      <datalist id={supplierListId}>
+                        {procSupplierOptions.map((v) => (
+                          <option key={v} value={v} />
+                        ))}
+                      </datalist>
                     </td>
                     <td className="py-1.5 px-1">
                       <input
                         type="text"
-                        list="job-sizes-datalist"
+                        disabled={isLamDisabled}
                         value={p.sizeLw}
                         onChange={(e) => updateProcess(idx, { sizeLw: e.target.value })}
                         placeholder="L x W"
-                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs font-mono"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs font-mono disabled:bg-slate-100"
                       />
                     </td>
                     <td className="py-1.5 px-1">
                       <select
+                        disabled={isLamDisabled}
                         value={p.calcMode}
                         onChange={(e) => updateProcess(idx, { calcMode: e.target.value as CalcMode })}
-                        className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-xs"
+                        className="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-xs disabled:bg-slate-100"
                       >
                         <option value="unit">Qty × Rate</option>
                         <option value="sqin">Sq.In / 100</option>
@@ -963,28 +1108,31 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                     <td className="py-1.5 px-1">
                       <input
                         type="number"
+                        disabled={isLamDisabled}
                         value={p.qty ?? ""}
                         onChange={(e) => updateProcess(idx, { qty: e.target.value === "" ? null : Number(e.target.value) })}
                         placeholder="0"
-                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums disabled:bg-slate-100"
                       />
                     </td>
                     <td className="py-1.5 px-1">
                       <input
                         type="number"
                         step="0.01"
+                        disabled={isLamDisabled}
                         value={p.rate ?? ""}
                         onChange={(e) => updateProcess(idx, { rate: e.target.value === "" ? null : Number(e.target.value) })}
                         placeholder="0.00"
-                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums"
+                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums disabled:bg-slate-100"
                       />
                     </td>
                     <td className="py-1.5 px-2 text-right tabular-nums font-semibold text-slate-900">
-                      {p.amount.toFixed(2)}
+                      {isLamDisabled ? "0.00" : p.amount.toFixed(2)}
                     </td>
                     <td className="py-1.5 pl-2">
                       <input
                         type="text"
+                        disabled={isLamDisabled}
                         value={p.prevRate}
                         onChange={(e) => updateProcess(idx, { prevRate: e.target.value })}
                         placeholder="—"

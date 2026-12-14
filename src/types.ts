@@ -99,6 +99,7 @@ export interface FormSuggestions {
   materials: string[];
   paperSuppliers: string[];
   processSuppliers: string[];
+  processSuppliersByName: Record<string, string[]>;
   printingPlaces: string[];
   materialSizes: string[];
   jobSizes: string[];

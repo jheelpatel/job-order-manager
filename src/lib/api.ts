@@ -543,10 +543,10 @@ export const api = {
   },
 
   async getFormSuggestions(): Promise<FormSuggestions> {
-    const mergeUnique = (primary: string[], defaults: string[]): string[] => {
+    const dedupSort = (items: string[]): string[] => {
       const seen = new Set<string>();
       const out: string[] = [];
-      for (const item of [...primary, ...defaults]) {
+      for (const item of items) {
         const trimmed = (item || "").trim();
         if (!trimmed) continue;
         const key = trimmed.toLowerCase();
@@ -558,80 +558,61 @@ export const api = {
       return out.sort((a, b) => a.localeCompare(b));
     };
 
-    const starterColors = [
-      "4 Color (CMYK)",
-      "1 Color (Black)",
-      "2 Color",
-      "4 Color + Spot",
-      "4 Color + Metallic",
-    ];
-    const starterMaterials = [
-      "SBS (Solid Bleached Sulfate)",
-      "Cyber XL / FBB",
-      "Grey Back Duplex",
-      "White Back Duplex",
-      "Art Card",
-      "Art Paper",
-      "Kraft Paper",
-      "Maplitho Paper",
-    ];
-    const starterCustomProcesses = [
-      "Spot UV",
-      "Gold Foil Stamping",
-      "Silver Foil Stamping",
-      "Embossing",
-      "Debossing",
-      "Window Patching",
-      "UV Varnish",
-      "Creasing",
-      "Shrink Wrapping",
-    ];
-    const starterSizes = ["22 x 28", "23 x 36", "25 x 36", "20 x 30", "18 x 23", "14 x 22"];
-
-    let raw: FormSuggestions;
     if (isTauriRuntime()) {
-      raw = await invoke<FormSuggestions>("get_form_suggestions");
-    } else {
-      const jobs = readLocalJobs();
-      const stock = readLocalStock();
-      raw = {
-        parties: jobs.map((j) => j.partyName),
-        jobNames: jobs.map((j) => j.jobName),
-        colors: jobs.map((j) => j.colorSpec),
-        specialColors: jobs.map((j) => j.spColor),
-        materials: [...jobs.map((j) => j.materialName), ...stock.map((s) => s.materialName)],
-        paperSuppliers: jobs.map((j) => j.paperSupplier),
-        processSuppliers: jobs.flatMap((j) => j.processes.map((p) => p.supplier)),
-        printingPlaces: [
-          ...stock.map((s) => s.printingPlace),
-          ...jobs.map((j) => j.stockPrintingPlace || ""),
-          ...jobs.flatMap((j) =>
-            j.processes
-              .filter((p) => p.processName.toLowerCase() === "offset printing")
-              .map((p) => p.supplier)
-          ),
-        ],
-        materialSizes: [...jobs.map((j) => j.materialSizeLw), ...stock.map((s) => s.sizeLw)],
-        jobSizes: [
-          ...jobs.map((j) => j.jobSizeLw),
-          ...jobs.flatMap((j) => j.processes.map((p) => p.sizeLw)),
-        ],
-        customProcesses: jobs.flatMap((j) => j.processes.map((p) => p.processName)),
-      };
+      return invoke<FormSuggestions>("get_form_suggestions");
+    }
+
+    const jobs = readLocalJobs();
+    const stock = readLocalStock();
+    const byProc: Record<string, string[]> = {};
+    const standardNames = new Set([
+      "ctp plate",
+      "offset printing",
+      "matt lamination",
+      "matt thermal lamination",
+      "gloss lamination",
+      "gloss thermal lamination",
+      "blister coating",
+      "corrugation pasting",
+      "die cutting / punching",
+      "folder gluer / side pasting",
+    ]);
+
+    for (const j of jobs) {
+      for (const p of j.processes) {
+        const pname = (p.processName || "").trim();
+        const sname = (p.supplier || "").trim();
+        if (!pname || !sname) continue;
+        const key = pname.toLowerCase().includes("lamination") ? "lamination" : pname.toLowerCase();
+        byProc[key] = dedupSort([...(byProc[key] || []), sname]);
+      }
     }
 
     return {
-      parties: mergeUnique(raw.parties, []),
-      jobNames: mergeUnique(raw.jobNames, []),
-      colors: mergeUnique(raw.colors, starterColors),
-      specialColors: mergeUnique(raw.specialColors, ["Gold Foil", "Silver Foil", "Pantone Spot"]),
-      materials: mergeUnique(raw.materials, starterMaterials),
-      paperSuppliers: mergeUnique(raw.paperSuppliers, []),
-      processSuppliers: mergeUnique(raw.processSuppliers, []),
-      printingPlaces: mergeUnique(raw.printingPlaces, ["In-House Godown"]),
-      materialSizes: mergeUnique(raw.materialSizes, starterSizes),
-      jobSizes: mergeUnique(raw.jobSizes, starterSizes),
-      customProcesses: mergeUnique(raw.customProcesses, starterCustomProcesses),
+      parties: dedupSort(jobs.map((j) => j.partyName)),
+      jobNames: dedupSort(jobs.map((j) => j.jobName)),
+      colors: dedupSort(jobs.map((j) => j.colorSpec)),
+      specialColors: dedupSort(jobs.map((j) => j.spColor)),
+      materials: dedupSort(jobs.map((j) => j.materialName)),
+      paperSuppliers: dedupSort(jobs.map((j) => j.paperSupplier)),
+      processSuppliers: dedupSort(jobs.flatMap((j) => j.processes.map((p) => p.supplier))),
+      processSuppliersByName: byProc,
+      printingPlaces: dedupSort([
+        ...stock.map((s) => s.printingPlace),
+        ...jobs.map((j) => j.stockPrintingPlace || ""),
+        ...jobs.flatMap((j) =>
+          j.processes
+            .filter((p) => p.processName.toLowerCase() === "offset printing")
+            .map((p) => p.supplier)
+        ),
+      ]),
+      materialSizes: dedupSort(jobs.map((j) => j.materialSizeLw)),
+      jobSizes: dedupSort(jobs.map((j) => j.jobSizeLw)),
+      customProcesses: dedupSort(
+        jobs
+          .flatMap((j) => j.processes.map((p) => p.processName))
+          .filter((n) => n && !standardNames.has(n.trim().toLowerCase()))
+      ),
     };
   },
 };

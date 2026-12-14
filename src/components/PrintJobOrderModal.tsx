@@ -1,6 +1,13 @@
 import { Printer, X } from "lucide-react";
 import type { JobOrder } from "../types";
-import { DEFAULT_PROCESSES, formatDisplayDate, jobProcessTotal, splitDims } from "../lib/calc";
+import {
+  DEFAULT_PROCESSES,
+  formatDisplayDate,
+  isLaminationProcess,
+  jobProcessTotal,
+  LAMINATION_INDEX,
+  splitDims,
+} from "../lib/calc";
 
 interface Props {
   job: JobOrder;
@@ -302,61 +309,85 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    ...DEFAULT_PROCESSES.map((def) => {
-                      const match = job.processes.find((p) => p.processName === def.processName);
-                      return {
-                        key: def.processName,
-                        processName: def.processName,
-                        supplier: match?.supplier ?? "",
-                        sizeLw: match?.sizeLw ?? "",
-                        qty: match?.qty ?? null,
-                        rate: match?.rate ?? null,
-                        amount: match?.amount ?? 0,
-                        prevRate: match?.prevRate ?? "",
-                      };
-                    }),
-                    ...job.processes
-                      .filter(
+                  {(() => {
+                    const lamMatch =
+                      job.processes.find(
                         (p) =>
-                          p.processName.trim() !== "" &&
-                          !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
-                      )
-                      .map((p, idx) => ({
-                        key: `custom-${idx}-${p.processName}`,
-                        processName: p.processName,
-                        supplier: p.supplier ?? "",
-                        sizeLw: p.sizeLw ?? "",
-                        qty: p.qty ?? null,
-                        rate: p.rate ?? null,
-                        amount: p.amount ?? 0,
-                        prevRate: p.prevRate ?? "",
-                      })),
-                  ].map((row) => (
-                    <tr key={row.key}>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontWeight: 600, fontSize: "11px" }}>
-                        {row.processName}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>
-                        {row.supplier}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "center", fontFamily: "monospace" }}>
-                        {row.sizeLw}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                        {row.qty ?? ""}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                        {row.rate != null ? Number(row.rate).toFixed(2) : ""}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                        {row.amount ? Number(row.amount).toFixed(2) : ""}
-                      </td>
-                      <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "10px", textAlign: "right", color: "#4b5563" }}>
-                        {row.prevRate}
-                      </td>
-                    </tr>
-                  ))}
+                          isLaminationProcess(p.processName) &&
+                          ((p.amount || 0) > 0 || p.supplier.trim() !== "" || p.qty != null || p.rate != null)
+                      ) ?? job.processes.find((p) => isLaminationProcess(p.processName));
+
+                    const rows = [
+                      ...DEFAULT_PROCESSES.map((def, idx) => {
+                        if (idx === LAMINATION_INDEX) {
+                          return {
+                            key: "lamination-slot",
+                            processName: lamMatch?.processName || "Lamination",
+                            supplier: lamMatch?.supplier ?? "",
+                            sizeLw: lamMatch?.sizeLw ?? "",
+                            qty: lamMatch?.qty ?? null,
+                            rate: lamMatch?.rate ?? null,
+                            amount: lamMatch?.amount ?? 0,
+                            prevRate: lamMatch?.prevRate ?? "",
+                          };
+                        }
+                        const match = job.processes.find((p) => p.processName === def.processName);
+                        return {
+                          key: def.processName,
+                          processName: def.processName,
+                          supplier: match?.supplier ?? "",
+                          sizeLw: match?.sizeLw ?? "",
+                          qty: match?.qty ?? null,
+                          rate: match?.rate ?? null,
+                          amount: match?.amount ?? 0,
+                          prevRate: match?.prevRate ?? "",
+                        };
+                      }),
+                      ...job.processes
+                        .filter(
+                          (p) =>
+                            p.processName.trim() !== "" &&
+                            !isLaminationProcess(p.processName) &&
+                            !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
+                        )
+                        .map((p, idx) => ({
+                          key: `custom-${idx}-${p.processName}`,
+                          processName: p.processName,
+                          supplier: p.supplier ?? "",
+                          sizeLw: p.sizeLw ?? "",
+                          qty: p.qty ?? null,
+                          rate: p.rate ?? null,
+                          amount: p.amount ?? 0,
+                          prevRate: p.prevRate ?? "",
+                        })),
+                    ];
+
+                    return rows.map((row) => (
+                      <tr key={row.key}>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontWeight: 600, fontSize: "11px" }}>
+                          {row.processName}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px" }}>
+                          {row.supplier}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "center", fontFamily: "monospace" }}>
+                          {row.sizeLw}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                          {row.qty ?? ""}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                          {row.rate != null ? Number(row.rate).toFixed(2) : ""}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "11px", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                          {row.amount ? Number(row.amount).toFixed(2) : ""}
+                        </td>
+                        <td style={{ border: "1px solid #374151", padding: "5px 7px", fontSize: "10px", textAlign: "right", color: "#4b5563" }}>
+                          {row.prevRate}
+                        </td>
+                      </tr>
+                    ));
+                  })()}
                 </tbody>
                 <tfoot>
                   <tr>

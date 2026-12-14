@@ -121,6 +121,7 @@ pub struct FormSuggestions {
     pub materials: Vec<String>,
     pub paper_suppliers: Vec<String>,
     pub process_suppliers: Vec<String>,
+    pub process_suppliers_by_name: BTreeMap<String, Vec<String>>,
     pub printing_places: Vec<String>,
     pub material_sizes: Vec<String>,
     pub job_sizes: Vec<String>,
@@ -1227,7 +1228,40 @@ fn query_distinct_strings(conn: &Connection, sql: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+fn normalize_process_key(name: &str) -> String {
+    let lower = name.trim().to_lowercase();
+    if lower.contains("lamination") {
+        "lamination".to_string()
+    } else {
+        lower
+    }
+}
+
 pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
+    let mut by_proc: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT process_name, supplier_name
+             FROM job_processes
+             WHERE TRIM(process_name) != '' AND TRIM(supplier_name) != ''
+             ORDER BY supplier_name ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        for item in rows {
+            let (pname, sname) = item?;
+            let key = normalize_process_key(&pname);
+            let trimmed = sname.trim().to_string();
+            if !trimmed.is_empty() {
+                let list = by_proc.entry(key).or_default();
+                if !list.iter().any(|x: &String| x.eq_ignore_ascii_case(&trimmed)) {
+                    list.push(trimmed);
+                }
+            }
+        }
+    }
+
     Ok(FormSuggestions {
         parties: query_distinct_strings(
             conn,
@@ -1247,11 +1281,7 @@ pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
         )?,
         materials: query_distinct_strings(
             conn,
-            "SELECT DISTINCT material_name FROM (
-                SELECT material_name FROM job_orders
-                UNION
-                SELECT material_name FROM stock_ledger
-             ) WHERE TRIM(material_name) != '' ORDER BY material_name ASC",
+            "SELECT DISTINCT material_name FROM job_orders WHERE TRIM(material_name) != '' ORDER BY material_name ASC",
         )?,
         paper_suppliers: query_distinct_strings(
             conn,
@@ -1259,12 +1289,9 @@ pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
         )?,
         process_suppliers: query_distinct_strings(
             conn,
-            "SELECT DISTINCT name FROM (
-                SELECT name FROM suppliers
-                UNION
-                SELECT supplier_name AS name FROM job_processes
-             ) WHERE TRIM(name) != '' ORDER BY name ASC",
+            "SELECT DISTINCT supplier_name FROM job_processes WHERE TRIM(supplier_name) != '' ORDER BY supplier_name ASC",
         )?,
+        process_suppliers_by_name: by_proc,
         printing_places: query_distinct_strings(
             conn,
             "SELECT DISTINCT place FROM (
@@ -1277,23 +1304,22 @@ pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
         )?,
         material_sizes: query_distinct_strings(
             conn,
-            "SELECT DISTINCT sz FROM (
-                SELECT material_size_lw AS sz FROM job_orders
-                UNION
-                SELECT size_lw AS sz FROM stock_ledger
-             ) WHERE TRIM(sz) != '' ORDER BY sz ASC",
+            "SELECT DISTINCT material_size_lw FROM job_orders WHERE TRIM(material_size_lw) != '' ORDER BY material_size_lw ASC",
         )?,
         job_sizes: query_distinct_strings(
             conn,
-            "SELECT DISTINCT sz FROM (
-                SELECT job_size_lw AS sz FROM job_orders
-                UNION
-                SELECT size_lw AS sz FROM job_processes
-             ) WHERE TRIM(sz) != '' ORDER BY sz ASC",
+            "SELECT DISTINCT job_size_lw FROM job_orders WHERE TRIM(job_size_lw) != '' ORDER BY job_size_lw ASC",
         )?,
         custom_processes: query_distinct_strings(
             conn,
-            "SELECT DISTINCT process_name FROM job_processes WHERE TRIM(process_name) != '' ORDER BY process_name ASC",
+            "SELECT DISTINCT process_name FROM job_processes
+             WHERE TRIM(process_name) != ''
+               AND LOWER(process_name) NOT IN (
+                 'ctp plate', 'offset printing', 'matt lamination', 'matt thermal lamination',
+                 'gloss lamination', 'gloss thermal lamination', 'blister coating',
+                 'corrugation pasting', 'die cutting / punching', 'folder gluer / side pasting'
+               )
+             ORDER BY process_name ASC",
         )?,
     })
 }
