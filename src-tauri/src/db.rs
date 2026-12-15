@@ -26,6 +26,12 @@ pub struct JobOrder {
     pub month: String,
     pub serial_no: String,
     pub pro_code: String,
+    #[serde(default)]
+    pub batch_no: String,
+    #[serde(default)]
+    pub order_rate: f64,
+    #[serde(default)]
+    pub prev_order_rate: String,
     pub req_qty: i64,
     pub party_name: String,
     pub job_name: String,
@@ -158,6 +164,9 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             job_no TEXT NOT NULL,
             serial_no TEXT NOT NULL UNIQUE,
             pro_code TEXT DEFAULT '',
+            batch_no TEXT DEFAULT '',
+            order_rate REAL DEFAULT 0,
+            prev_order_rate TEXT DEFAULT '',
             order_date TEXT NOT NULL,
             month TEXT DEFAULT '',
             client_id INTEGER NOT NULL REFERENCES clients(id),
@@ -233,13 +242,16 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
         ",
     )?;
 
-    // Safe migration for existing databases created before v0.1.5
+    // Safe migration for existing databases created before v0.1.5 / v0.1.12
     for alter in [
         "ALTER TABLE job_orders ADD COLUMN stock_printing_place TEXT DEFAULT ''",
         "ALTER TABLE job_orders ADD COLUMN stock_opening INTEGER DEFAULT 0",
         "ALTER TABLE job_orders ADD COLUMN stock_inward INTEGER DEFAULT 0",
         "ALTER TABLE job_orders ADD COLUMN stock_inward_date TEXT DEFAULT ''",
         "ALTER TABLE job_orders ADD COLUMN stock_issued_date TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN batch_no TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN order_rate REAL DEFAULT 0",
+        "ALTER TABLE job_orders ADD COLUMN prev_order_rate TEXT DEFAULT ''",
     ] {
         let _ = conn.execute(alter, []);
     }
@@ -294,7 +306,8 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             material_size_lw, job_size_lw, corrugation_size, corrugation_gsm,
             reel_decal, remarks, job_status, bill_status, bill_no, bill_date,
             final_supply, supply_rate, prev_supply_rate,
-            stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date
+            stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date,
+            batch_no, order_rate, prev_order_rate
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11, ?12, ?13,
@@ -302,7 +315,8 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             ?20, ?21, ?22, ?23,
             ?24, ?25, ?26, ?27, ?28, ?29,
             ?30, ?31, ?32,
-            ?33, ?34, ?35, ?36, ?37
+            ?33, ?34, ?35, ?36, ?37,
+            ?38, ?39, ?40
         )",
         params![
             job.job_no.trim(),
@@ -342,6 +356,9 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             job.stock_inward,
             job.stock_inward_date,
             job.stock_issued_date,
+            job.batch_no.trim(),
+            job.order_rate,
+            job.prev_order_rate,
         ],
     )?;
 
@@ -486,7 +503,8 @@ fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
                 j.final_supply, j.supply_rate, j.prev_supply_rate,
                 COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
                 COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
-                COALESCE(j.stock_issued_date, '')
+                COALESCE(j.stock_issued_date, ''),
+                COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
              FROM job_orders j
              INNER JOIN clients c ON c.id = j.client_id
              WHERE j.id = ?1",
@@ -531,6 +549,9 @@ fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
                     stock_inward: r.get(35)?,
                     stock_inward_date: r.get(36)?,
                     stock_issued_date: r.get(37)?,
+                    batch_no: r.get(38)?,
+                    order_rate: r.get(39)?,
+                    prev_order_rate: r.get(40)?,
                     processes: Vec::new(),
                 })
             },
@@ -567,7 +588,8 @@ pub fn list_jobs(
             j.final_supply, j.supply_rate, j.prev_supply_rate,
             COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
-            COALESCE(j.stock_issued_date, '')
+            COALESCE(j.stock_issued_date, ''),
+            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE (?1 = ''
@@ -621,6 +643,9 @@ pub fn list_jobs(
             stock_inward: r.get(35)?,
             stock_inward_date: r.get(36)?,
             stock_issued_date: r.get(37)?,
+            batch_no: r.get(38)?,
+            order_rate: r.get(39)?,
+            prev_order_rate: r.get(40)?,
             processes: Vec::new(),
         })
     })?;
@@ -637,7 +662,13 @@ pub fn list_jobs(
 }
 
 pub fn list_clients(conn: &Connection) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare("SELECT party_name FROM clients ORDER BY party_name ASC")?;
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT c.party_name
+         FROM job_orders j
+         INNER JOIN clients c ON c.id = j.client_id
+         WHERE TRIM(c.party_name) != ''
+         ORDER BY c.party_name ASC",
+    )?;
     let rows = stmt.query_map([], |r| r.get(0))?;
     let mut clients = Vec::new();
     for item in rows {
@@ -682,8 +713,9 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             remarks = ?25, job_status = ?26, bill_status = ?27, bill_no = ?28,
             bill_date = ?29, final_supply = ?30, supply_rate = ?31, prev_supply_rate = ?32,
             stock_printing_place = ?33, stock_opening = ?34, stock_inward = ?35,
-            stock_inward_date = ?36, stock_issued_date = ?37
-         WHERE id = ?38",
+            stock_inward_date = ?36, stock_issued_date = ?37,
+            batch_no = ?38, order_rate = ?39, prev_order_rate = ?40
+         WHERE id = ?41",
         params![
             job.job_no.trim(),
             job.serial_no.trim(),
@@ -722,6 +754,9 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             job.stock_inward,
             job.stock_inward_date,
             job.stock_issued_date,
+            job.batch_no.trim(),
+            job.order_rate,
+            job.prev_order_rate,
             job_id,
         ],
     )?;
@@ -853,7 +888,8 @@ pub fn list_jobs_by_fy(
             j.final_supply, j.supply_rate, j.prev_supply_rate,
             COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
-            COALESCE(j.stock_issued_date, '')
+            COALESCE(j.stock_issued_date, ''),
+            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
@@ -903,6 +939,9 @@ pub fn list_jobs_by_fy(
             stock_inward: r.get(35)?,
             stock_inward_date: r.get(36)?,
             stock_issued_date: r.get(37)?,
+            batch_no: r.get(38)?,
+            order_rate: r.get(39)?,
+            prev_order_rate: r.get(40)?,
             processes: Vec::new(),
         })
     })?;
@@ -1210,6 +1249,38 @@ pub fn add_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<i64> {
     Ok(conn.last_insert_rowid())
 }
 
+pub fn update_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<()> {
+    let id = entry
+        .id
+        .ok_or_else(|| rusqlite::Error::InvalidParameterName("Missing stock entry id".into()))?;
+    conn.execute(
+        "UPDATE stock_ledger SET
+            printing_place = ?1,
+            material_name = ?2,
+            size_lw = ?3,
+            gsm = ?4,
+            entry_type = ?5,
+            sheets_in = ?6,
+            sheets_out = ?7,
+            entry_date = ?8,
+            reference_note = ?9
+         WHERE id = ?10",
+        params![
+            entry.printing_place.trim(),
+            entry.material_name.trim(),
+            entry.size_lw.trim(),
+            entry.gsm,
+            entry.entry_type.trim(),
+            entry.sheets_in,
+            entry.sheets_out,
+            entry.entry_date.trim(),
+            entry.reference_note.trim(),
+            id,
+        ],
+    )?;
+    Ok(())
+}
+
 pub fn delete_stock_entry(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM stock_ledger WHERE id = ?1", params![id])?;
     Ok(())
@@ -1265,7 +1336,11 @@ pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
     Ok(FormSuggestions {
         parties: query_distinct_strings(
             conn,
-            "SELECT DISTINCT party_name FROM clients WHERE TRIM(party_name) != '' ORDER BY party_name ASC",
+            "SELECT DISTINCT c.party_name
+             FROM job_orders j
+             INNER JOIN clients c ON c.id = j.client_id
+             WHERE TRIM(c.party_name) != ''
+             ORDER BY c.party_name ASC",
         )?,
         job_names: query_distinct_strings(
             conn,
@@ -1317,7 +1392,7 @@ pub fn get_form_suggestions(conn: &Connection) -> Result<FormSuggestions> {
                AND LOWER(process_name) NOT IN (
                  'ctp plate', 'offset printing', 'matt lamination', 'matt thermal lamination',
                  'gloss lamination', 'gloss thermal lamination', 'blister coating',
-                 'corrugation pasting', 'die cutting / punching', 'folder gluer / side pasting'
+                 'corrugation pasting', 'die cutting / punching', 'folder gluer / side pasting', 'freight'
                )
              ORDER BY process_name ASC",
         )?,

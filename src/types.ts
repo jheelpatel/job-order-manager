@@ -1,4 +1,4 @@
-export type CalcMode = "unit" | "sqin" | "per1000";
+export type CalcMode = "unit" | "sqin" | "per1000" | "fixed";
 
 export interface JobProcess {
   id?: number;
@@ -19,6 +19,9 @@ export interface JobOrder {
   month: string;
   serialNo: string;
   proCode: string;
+  batchNo?: string;
+  orderRate?: number;
+  prevOrderRate?: string;
   reqQty: number;
   partyName: string;
   jobName: string;

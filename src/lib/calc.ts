@@ -2,6 +2,9 @@ import type { JobOrder, JobProcess } from "../types";
 
 export const LAMINATION_INDEX = 2;
 
+/** Processes whose Size (L x W) auto-syncs with Job Size (L x W) in Section 2 */
+export const JOB_SIZE_LINKED_INDICES = new Set([2, 3, 4, 5]);
+
 export const LAMINATION_NAMES = [
   "Matt Lamination",
   "Matt Thermal Lamination",
@@ -22,16 +25,21 @@ export function normalizeProcessKey(name: string): string {
 export const DEFAULT_PROCESSES: JobProcess[] = [
   { processName: "CTP Plate", supplier: "", sizeLw: "605 x 745", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
   { processName: "Offset Printing", supplier: "", sizeLw: "605 x 745", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Matt Lamination", supplier: "", sizeLw: "14 x 22", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Blister Coating", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Corrugation Pasting", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
-  { processName: "Die Cutting / Punching", supplier: "", sizeLw: "14 x 22", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Matt Lamination", supplier: "", sizeLw: "", calcMode: "sqin", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Blister Coating", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Corrugation Pasting", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Die Cutting / Punching", supplier: "", sizeLw: "", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
   { processName: "Folder Gluer / Side Pasting", supplier: "", sizeLw: "", calcMode: "per1000", qty: null, rate: null, amount: 0, prevRate: "" },
+  { processName: "Freight", supplier: "", sizeLw: "", calcMode: "fixed", qty: null, rate: null, amount: 0, prevRate: "" },
 ];
 
 export function calcProcessAmount(p: JobProcess): number {
-  const qty = p.qty ?? 0;
   const rate = p.rate ?? 0;
+  if (p.calcMode === "fixed") {
+    return rate ? Number(rate.toFixed(2)) : 0;
+  }
+
+  const qty = p.qty ?? 0;
   if (!qty || !rate) return 0;
 
   if (p.calcMode === "per1000") {

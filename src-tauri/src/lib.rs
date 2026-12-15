@@ -134,6 +134,12 @@ fn add_stock_entry(state: State<'_, AppState>, entry: StockEntry) -> Result<i64,
 }
 
 #[tauri::command]
+fn update_stock_entry(state: State<'_, AppState>, entry: StockEntry) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::update_stock_entry(&conn, &entry).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn delete_stock_entry(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     db::delete_stock_entry(&conn, id).map_err(|e| e.to_string())
@@ -175,6 +181,7 @@ pub fn run() {
             get_stock_balance,
             list_stock_buckets,
             add_stock_entry,
+            update_stock_entry,
             delete_stock_entry,
             get_form_suggestions
         ])

@@ -535,6 +535,13 @@ export const api = {
     return nextId;
   },
 
+  async updateStockEntry(entry: StockEntry): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke<void>("update_stock_entry", { entry });
+    }
+    writeLocalStock(readLocalStock().map((e) => (e.id === entry.id ? { ...entry } : e)));
+  },
+
   async deleteStockEntry(id: number): Promise<void> {
     if (isTauriRuntime()) {
       return invoke<void>("delete_stock_entry", { id });
@@ -543,76 +550,78 @@ export const api = {
   },
 
   async getFormSuggestions(): Promise<FormSuggestions> {
-    const dedupSort = (items: string[]): string[] => {
-      const seen = new Set<string>();
-      const out: string[] = [];
-      for (const item of items) {
-        const trimmed = (item || "").trim();
-        if (!trimmed) continue;
-        const key = trimmed.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          out.push(trimmed);
-        }
-      }
-      return out.sort((a, b) => a.localeCompare(b));
-    };
-
     if (isTauriRuntime()) {
       return invoke<FormSuggestions>("get_form_suggestions");
     }
-
-    const jobs = readLocalJobs();
-    const stock = readLocalStock();
-    const byProc: Record<string, string[]> = {};
-    const standardNames = new Set([
-      "ctp plate",
-      "offset printing",
-      "matt lamination",
-      "matt thermal lamination",
-      "gloss lamination",
-      "gloss thermal lamination",
-      "blister coating",
-      "corrugation pasting",
-      "die cutting / punching",
-      "folder gluer / side pasting",
-    ]);
-
-    for (const j of jobs) {
-      for (const p of j.processes) {
-        const pname = (p.processName || "").trim();
-        const sname = (p.supplier || "").trim();
-        if (!pname || !sname) continue;
-        const key = pname.toLowerCase().includes("lamination") ? "lamination" : pname.toLowerCase();
-        byProc[key] = dedupSort([...(byProc[key] || []), sname]);
-      }
-    }
-
-    return {
-      parties: dedupSort(jobs.map((j) => j.partyName)),
-      jobNames: dedupSort(jobs.map((j) => j.jobName)),
-      colors: dedupSort(jobs.map((j) => j.colorSpec)),
-      specialColors: dedupSort(jobs.map((j) => j.spColor)),
-      materials: dedupSort(jobs.map((j) => j.materialName)),
-      paperSuppliers: dedupSort(jobs.map((j) => j.paperSupplier)),
-      processSuppliers: dedupSort(jobs.flatMap((j) => j.processes.map((p) => p.supplier))),
-      processSuppliersByName: byProc,
-      printingPlaces: dedupSort([
-        ...stock.map((s) => s.printingPlace),
-        ...jobs.map((j) => j.stockPrintingPlace || ""),
-        ...jobs.flatMap((j) =>
-          j.processes
-            .filter((p) => p.processName.toLowerCase() === "offset printing")
-            .map((p) => p.supplier)
-        ),
-      ]),
-      materialSizes: dedupSort(jobs.map((j) => j.materialSizeLw)),
-      jobSizes: dedupSort(jobs.map((j) => j.jobSizeLw)),
-      customProcesses: dedupSort(
-        jobs
-          .flatMap((j) => j.processes.map((p) => p.processName))
-          .filter((n) => n && !standardNames.has(n.trim().toLowerCase()))
-      ),
-    };
+    return buildFormSuggestions(readLocalJobs(), readLocalStock());
   },
 };
+
+export function buildFormSuggestions(jobs: JobOrder[], stock: StockEntry[]): FormSuggestions {
+  const dedupSort = (items: string[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of items) {
+      const trimmed = (item || "").trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(trimmed);
+      }
+    }
+    return out.sort((a, b) => a.localeCompare(b));
+  };
+
+  const byProc: Record<string, string[]> = {};
+  const standardNames = new Set([
+    "ctp plate",
+    "offset printing",
+    "matt lamination",
+    "matt thermal lamination",
+    "gloss lamination",
+    "gloss thermal lamination",
+    "blister coating",
+    "corrugation pasting",
+    "die cutting / punching",
+    "folder gluer / side pasting",
+    "freight",
+  ]);
+
+  for (const j of jobs) {
+    for (const p of j.processes) {
+      const pname = (p.processName || "").trim();
+      const sname = (p.supplier || "").trim();
+      if (!pname || !sname) continue;
+      const key = pname.toLowerCase().includes("lamination") ? "lamination" : pname.toLowerCase();
+      byProc[key] = dedupSort([...(byProc[key] || []), sname]);
+    }
+  }
+
+  return {
+    parties: dedupSort(jobs.map((j) => j.partyName)),
+    jobNames: dedupSort(jobs.map((j) => j.jobName)),
+    colors: dedupSort(jobs.map((j) => j.colorSpec)),
+    specialColors: dedupSort(jobs.map((j) => j.spColor)),
+    materials: dedupSort(jobs.map((j) => j.materialName)),
+    paperSuppliers: dedupSort(jobs.map((j) => j.paperSupplier)),
+    processSuppliers: dedupSort(jobs.flatMap((j) => j.processes.map((p) => p.supplier))),
+    processSuppliersByName: byProc,
+    printingPlaces: dedupSort([
+      ...stock.map((s) => s.printingPlace),
+      ...jobs.map((j) => j.stockPrintingPlace || ""),
+      ...jobs.flatMap((j) =>
+        j.processes
+          .filter((p) => p.processName.toLowerCase() === "offset printing")
+          .map((p) => p.supplier)
+      ),
+    ]),
+    materialSizes: dedupSort(jobs.map((j) => j.materialSizeLw)),
+    jobSizes: dedupSort(jobs.map((j) => j.jobSizeLw)),
+    customProcesses: dedupSort(
+      jobs
+        .flatMap((j) => j.processes.map((p) => p.processName))
+        .filter((n) => n && !standardNames.has(n.trim().toLowerCase()))
+    ),
+  };
+}

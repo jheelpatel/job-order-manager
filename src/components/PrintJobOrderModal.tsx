@@ -117,12 +117,22 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                     <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
                       <span className="print-label">PRO. CODE:</span>
                       <span style={{ fontWeight: 600, fontSize: "12px", marginLeft: "6px" }}>{job.proCode}</span>
+                      {job.batchNo && (
+                        <span style={{ marginLeft: "10px", fontSize: "11px" }}>
+                          <span className="print-label">BATCH:</span> <strong>{job.batchNo}</strong>
+                        </span>
+                      )}
                     </td>
                     <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
                       <span className="print-label">REQ. QTY.:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px" }}>
                         {Number(job.reqQty).toLocaleString("en-IN")}
                       </span>
+                      {job.orderRate ? (
+                        <span style={{ marginLeft: "10px", fontSize: "11px" }}>
+                          <span className="print-label">RATE:</span> <strong>₹{Number(job.orderRate).toFixed(2)}</strong>
+                        </span>
+                      ) : null}
                     </td>
                     <td style={{ padding: "6px 10px" }}>
                       <span className="print-label">DATE:</span>

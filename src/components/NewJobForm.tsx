@@ -7,6 +7,7 @@ import {
   DEFAULT_PROCESSES,
   formatCurrency,
   isLaminationProcess,
+  JOB_SIZE_LINKED_INDICES,
   LAMINATION_INDEX,
   normalizeProcessKey,
 } from "../lib/calc";
@@ -42,6 +43,9 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     month: `${today.slice(5, 7)}/${today.slice(0, 4)}`,
     serialNo: isBackfill ? "" : nextSerialNo,
     proCode: "",
+    batchNo: "",
+    orderRate: 0,
+    prevOrderRate: "",
     reqQty: 0,
     partyName: "",
     jobName: "",
@@ -128,6 +132,9 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
     ...base,
     jobNo: src.jobNo,
     proCode: src.proCode,
+    batchNo: src.batchNo || "",
+    orderRate: src.orderRate || 0,
+    prevOrderRate: src.orderRate ? `${Number(src.orderRate).toFixed(2)} (${shortDate})` : src.prevOrderRate || "",
     reqQty: base.reqQty || src.reqQty,
     partyName: src.partyName,
     jobName: src.jobName,
@@ -193,6 +200,8 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
   if (
     f.jobNo.trim() ||
     f.proCode.trim() ||
+    (f.batchNo || "").trim() ||
+    (f.orderRate || 0) > 0 ||
     f.reqQty > 0 ||
     f.partyName.trim() ||
     f.jobName.trim() ||
@@ -359,6 +368,20 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
       if (key === "sheets" || key === "part") {
         next.printQty = (Number(next.sheets) || 0) * (Number(next.part) || 1);
       }
+      if (key === "jobSizeLw" && typeof val === "string") {
+        const oldSize = prev.jobSizeLw.trim();
+        next.processes = prev.processes.map((p, idx) => {
+          if (!JOB_SIZE_LINKED_INDICES.has(idx)) return p;
+          const curSize = p.sizeLw.trim();
+          if (curSize === "" || curSize === oldSize) {
+            const updated = { ...p, sizeLw: val };
+            updated.amount =
+              updated.processName === "No Lamination" ? 0 : calcProcessAmount(updated);
+            return updated;
+          }
+          return p;
+        });
+      }
       if (key === "orderDate" && typeof val === "string" && val.length >= 7) {
         next.month = `${val.slice(5, 7)}/${val.slice(0, 4)}`;
         if (!prev.stockInwardDate || prev.stockInwardDate === prev.orderDate) {
@@ -495,8 +518,8 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
     setError("");
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     if (!form.serialNo.trim()) {
       setError("Serial Number is required and must be unique.");
       return;
@@ -541,7 +564,16 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
   const isBackfill = mode === "backfill";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form
+      autoComplete="off"
+      onSubmit={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") {
+          e.preventDefault();
+        }
+      }}
+      className="space-y-5"
+    >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -570,7 +602,8 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             <RotateCcw className="w-3.5 h-3.5" /> {isEditing ? "Reset Changes" : "Clear"}
           </button>
           <button
-            type="submit"
+            type="button"
+            onClick={() => handleSubmit()}
             disabled={saving}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
           >
@@ -638,7 +671,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">
               Serial No. * <span className="text-[10px] text-indigo-600">(Unique)</span>
@@ -676,6 +709,16 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             />
           </div>
           <div>
+            <label className="block text-xs text-slate-500 mb-1">Batch No.</label>
+            <input
+              type="text"
+              value={form.batchNo || ""}
+              onChange={(e) => setField("batchNo", e.target.value)}
+              placeholder="e.g. B-12"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
+            />
+          </div>
+          <div>
             <label className="block text-xs text-slate-500 mb-1">Date *</label>
             <input
               type="date"
@@ -695,6 +738,22 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               placeholder="20000"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
             />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">Rate (₹)</label>
+            <input
+              type="number"
+              step="0.01"
+              value={form.orderRate || ""}
+              onChange={(e) => setField("orderRate", Number(e.target.value) || 0)}
+              placeholder="0.00"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
+            />
+            {form.prevOrderRate && (
+              <div className="text-[10px] text-slate-400 mt-0.5 truncate" title={`Prev: ${form.prevOrderRate}`}>
+                Prev: {form.prevOrderRate}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1103,15 +1162,16 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                         <option value="unit">Qty × Rate</option>
                         <option value="sqin">Sq.In / 100</option>
                         <option value="per1000">Per 1,000</option>
+                        <option value="fixed">Fixed Cost</option>
                       </select>
                     </td>
                     <td className="py-1.5 px-1">
                       <input
                         type="number"
-                        disabled={isLamDisabled}
-                        value={p.qty ?? ""}
+                        disabled={isLamDisabled || p.calcMode === "fixed"}
+                        value={p.calcMode === "fixed" ? "" : (p.qty ?? "")}
                         onChange={(e) => updateProcess(idx, { qty: e.target.value === "" ? null : Number(e.target.value) })}
-                        placeholder="0"
+                        placeholder={p.calcMode === "fixed" ? "—" : "0"}
                         className="w-full px-2 py-1 rounded border border-slate-300 text-xs text-right tabular-nums disabled:bg-slate-100"
                       />
                     </td>
@@ -1304,7 +1364,8 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           Cancel
         </button>
         <button
-          type="submit"
+          type="button"
+          onClick={() => handleSubmit()}
           disabled={saving}
           className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
         >
@@ -1319,7 +1380,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         </button>
       </div>
 
-      {/* Auto-complete Datalists */}
+      {/* Auto-complete Datalists (Strictly scoped per field) */}
       <datalist id="job-names-datalist">
         {suggestions.jobNames.map((v) => <option key={v} value={v} />)}
       </datalist>
@@ -1334,9 +1395,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
       </datalist>
       <datalist id="paper-suppliers-datalist">
         {suggestions.paperSuppliers.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="process-suppliers-datalist">
-        {suggestions.processSuppliers.map((v) => <option key={v} value={v} />)}
       </datalist>
       <datalist id="printing-places-datalist">
         {suggestions.printingPlaces.map((v) => <option key={v} value={v} />)}

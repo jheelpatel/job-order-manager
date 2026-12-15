@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Layers, Trash2, X } from "lucide-react";
-import type { StockBucket } from "../types";
+import { Plus, Search, Layers, Trash2, X, Pencil } from "lucide-react";
+import type { StockBucket, StockEntry } from "../types";
 import { api } from "../lib/api";
 
 interface Props {
@@ -17,12 +17,13 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState<string>("");
 
-  // Add Purchase / Opening Stock modal state
+  // Add / Edit Stock Entry modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [mType, setMType] = useState<"Purchase / Inward" | "Opening Stock">("Purchase / Inward");
+  const [editingEntry, setEditingEntry] = useState<StockEntry | null>(null);
+  const [mType, setMType] = useState<"Purchase / Inward" | "Opening Stock" | "Issued to Machine">("Purchase / Inward");
   const [mPress, setMPress] = useState("");
-  const [mMaterial, setMMaterial] = useState("SBS (Solid Bleached Sulfate)");
-  const [mSize, setMSize] = useState("22 x 28");
+  const [mMaterial, setMMaterial] = useState("");
+  const [mSize, setMSize] = useState("605 x 745");
   const [mGsm, setMGsm] = useState(350);
   const [mSheets, setMSheets] = useState(5000);
   const [mDate, setMDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -62,16 +63,39 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
   const selectedBucket = filteredBuckets.find((b) => b.key === selectedKey) ?? null;
 
   function openModal(prefill?: StockBucket | null) {
+    setEditingEntry(null);
     if (prefill) {
       setMPress(prefill.printingPlace);
       setMMaterial(prefill.materialName);
       setMSize(prefill.sizeLw);
       setMGsm(prefill.gsm);
+    } else {
+      setMPress("");
+      setMMaterial("");
+      setMSize("605 x 745");
+      setMGsm(0);
     }
     setMType("Purchase / Inward");
-    setMSheets(5000);
+    setMSheets(0);
     setMDate(new Date().toISOString().slice(0, 10));
     setMRef("");
+    setModalOpen(true);
+  }
+
+  function openEditModal(entry: StockEntry) {
+    setEditingEntry(entry);
+    const t =
+      entry.entryType === "Opening Stock" || entry.entryType === "Issued to Machine"
+        ? entry.entryType
+        : "Purchase / Inward";
+    setMType(t);
+    setMPress(entry.printingPlace);
+    setMMaterial(entry.materialName);
+    setMSize(entry.sizeLw);
+    setMGsm(entry.gsm);
+    setMSheets(t === "Issued to Machine" ? entry.sheetsOut : entry.sheetsIn);
+    setMDate(entry.entryDate);
+    setMRef(entry.referenceNote);
     setModalOpen(true);
   }
 
@@ -80,21 +104,30 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
     if (!mPress.trim() || !mMaterial.trim() || !mSize.trim() || mSheets <= 0) return;
     setSaving(true);
     try {
-      await api.addStockEntry({
-        jobOrderId: null,
+      const isIssued = mType === "Issued to Machine";
+      const payload: StockEntry = {
+        id: editingEntry?.id,
+        jobOrderId: editingEntry?.jobOrderId ?? null,
         printingPlace: mPress.trim(),
         materialName: mMaterial.trim(),
         sizeLw: mSize.trim(),
         gsm: Number(mGsm) || 0,
         entryType: mType,
-        sheetsIn: Number(mSheets) || 0,
-        sheetsOut: 0,
+        sheetsIn: isIssued ? 0 : Number(mSheets) || 0,
+        sheetsOut: isIssued ? Number(mSheets) || 0 : 0,
         entryDate: mDate,
-        referenceNote: mRef.trim() || (mType === "Opening Stock" ? "Opening balance" : "Direct Purchase"),
-      });
+        referenceNote: mRef.trim() || (mType === "Opening Stock" ? "Opening balance" : isIssued ? "Issued to machine" : "Direct Purchase"),
+      };
+      if (editingEntry?.id != null) {
+        await api.updateStockEntry(payload);
+        onNotify(`Updated stock entry at ${mPress.trim()}`);
+      } else {
+        await api.addStockEntry(payload);
+        onNotify(`Added ${isIssued ? "-" : "+"}${Number(mSheets).toLocaleString("en-IN")} sheets at ${mPress.trim()}`);
+      }
       setModalOpen(false);
+      setEditingEntry(null);
       await loadData();
-      onNotify(`Added +${Number(mSheets).toLocaleString("en-IN")} sheets at ${mPress.trim()}`);
     } finally {
       setSaving(false);
     }
@@ -356,16 +389,27 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
                         <td className="py-2.5 px-4 text-right tabular-nums font-bold text-slate-900">
                           {running.toLocaleString("en-IN")}
                         </td>
-                        <td className="py-2.5 px-3 text-right">
-                          {e.jobOrderId == null && e.id != null && (
-                            <button
-                              onClick={() => handleDeleteManualEntry(e.id!)}
-                              title="Delete manual entry"
-                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {e.id != null && (
+                              <button
+                                onClick={() => openEditModal(e)}
+                                title="Edit stock entry"
+                                className="p-1 rounded text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {e.jobOrderId == null && e.id != null && (
+                              <button
+                                onClick={() => handleDeleteManualEntry(e.id!)}
+                                title="Delete manual entry"
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -385,7 +429,9 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
             className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Add Stock Entry</h3>
+              <h3 className="text-sm font-bold text-slate-900">
+                {editingEntry ? "Edit Stock Entry" : "Add Stock Entry"}
+              </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -400,11 +446,14 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
                 <label className="block text-slate-500 mb-1">Entry Type</label>
                 <select
                   value={mType}
-                  onChange={(e) => setMType(e.target.value as "Purchase / Inward" | "Opening Stock")}
+                  onChange={(e) =>
+                    setMType(e.target.value as "Purchase / Inward" | "Opening Stock" | "Issued to Machine")
+                  }
                   className="w-full px-2.5 py-2 rounded-md border border-slate-300 bg-white"
                 >
-                  <option value="Purchase / Inward">Purchase / Inward</option>
-                  <option value="Opening Stock">Opening Stock</option>
+                  <option value="Purchase / Inward">Purchase / Inward (+)</option>
+                  <option value="Opening Stock">Opening Stock (+)</option>
+                  <option value="Issued to Machine">Issued to Machine (-)</option>
                 </select>
               </div>
               <div>

@@ -1,0 +1,131 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calcProcessAmount, DEFAULT_PROCESSES, JOB_SIZE_LINKED_INDICES } from "./calc.ts";
+import { buildFormSuggestions } from "./api.ts";
+import type { JobOrder, StockEntry } from "../types.ts";
+
+function makeJob(overrides: Partial<JobOrder>): JobOrder {
+  return {
+    id: 1,
+    jobNo: "100",
+    orderDate: "2026-12-01",
+    month: "12/2026",
+    serialNo: "1001",
+    proCode: "P1",
+    batchNo: "B1",
+    orderRate: 12.5,
+    prevOrderRate: "",
+    reqQty: 10000,
+    partyName: "Client Alpha",
+    jobName: "Box Alpha",
+    colorSpec: "4 Color CMYK",
+    spColor: "Pantone Red",
+    materialName: "SBS 350",
+    gsm: 350,
+    paperRate: 80,
+    prevPaperRate: "",
+    paperSupplier: "PaperVendorOne",
+    sheets: 2500,
+    part: 2,
+    printQty: 5000,
+    ups: 2,
+    materialSizeLw: "605 x 745",
+    jobSizeLw: "14 x 22",
+    corrugationSize: "",
+    corrugationGsm: "",
+    reelDecal: "",
+    remarks: "",
+    jobStatus: "In Progress",
+    billStatus: "Bill Pending",
+    billNo: "",
+    billDate: "",
+    finalSupply: null,
+    supplyRate: 5.5,
+    prevSupplyRate: "",
+    stockPrintingPlace: "OffsetPressOne",
+    processes: [
+      { processName: "CTP Plate", supplier: "CTPVendorOne", sizeLw: "605 x 745", calcMode: "unit", qty: 4, rate: 350, amount: 1400, prevRate: "" },
+      { processName: "Offset Printing", supplier: "OffsetPressOne", sizeLw: "605 x 745", calcMode: "unit", qty: 4, rate: 1400, amount: 5600, prevRate: "" },
+      { processName: "Gloss Thermal Lamination", supplier: "LamVendorOne", sizeLw: "14 x 22", calcMode: "sqin", qty: 5000, rate: 0.4, amount: 6160, prevRate: "" },
+      { processName: "Die Cutting / Punching", supplier: "PunchVendorOne", sizeLw: "14 x 22", calcMode: "unit", qty: 5000, rate: 0.3, amount: 1500, prevRate: "" },
+      { processName: "Freight", supplier: "FreightCarrierOne", sizeLw: "", calcMode: "fixed", qty: null, rate: 850, amount: 850, prevRate: "" },
+      { processName: "Spot UV", supplier: "UVVendorOne", sizeLw: "14 x 22", calcMode: "unit", qty: 5000, rate: 0.25, amount: 1250, prevRate: "" },
+    ],
+    ...overrides,
+  };
+}
+
+test("Dropdown suggestions have zero cross-contamination between fields and processes", () => {
+  const jobs: JobOrder[] = [makeJob({})];
+  const stock: StockEntry[] = [];
+  const s = buildFormSuggestions(jobs, stock);
+
+  // Strict per-field isolation
+  assert.deepEqual(s.parties, ["Client Alpha"]);
+  assert.deepEqual(s.jobNames, ["Box Alpha"]);
+  assert.deepEqual(s.colors, ["4 Color CMYK"]);
+  assert.deepEqual(s.specialColors, ["Pantone Red"]);
+  assert.deepEqual(s.materials, ["SBS 350"]);
+  assert.deepEqual(s.paperSuppliers, ["PaperVendorOne"]);
+  assert.deepEqual(s.materialSizes, ["605 x 745"]);
+  assert.deepEqual(s.jobSizes, ["14 x 22"]);
+  assert.deepEqual(s.customProcesses, ["Spot UV"]);
+
+  // Strict per-process supplier isolation
+  assert.deepEqual(s.processSuppliersByName["ctp plate"], ["CTPVendorOne"]);
+  assert.deepEqual(s.processSuppliersByName["offset printing"], ["OffsetPressOne"]);
+  assert.deepEqual(s.processSuppliersByName["lamination"], ["LamVendorOne"]);
+  assert.deepEqual(s.processSuppliersByName["die cutting / punching"], ["PunchVendorOne"]);
+  assert.deepEqual(s.processSuppliersByName["freight"], ["FreightCarrierOne"]);
+  assert.deepEqual(s.processSuppliersByName["spot uv"], ["UVVendorOne"]);
+
+  // No leakage of paper supplier or other process suppliers into CTP Plate
+  assert.equal(s.processSuppliersByName["ctp plate"].includes("PaperVendorOne"), false);
+  assert.equal(s.processSuppliersByName["ctp plate"].includes("LamVendorOne"), false);
+  assert.equal(s.processSuppliersByName["ctp plate"].includes("FreightCarrierOne"), false);
+
+  // Deleting all jobs leaves every suggestion list completely empty (no hardcoded starters)
+  const empty = buildFormSuggestions([], []);
+  assert.deepEqual(empty.parties, []);
+  assert.deepEqual(empty.colors, []);
+  assert.deepEqual(empty.materials, []);
+  assert.deepEqual(empty.materialSizes, []);
+  assert.deepEqual(empty.jobSizes, []);
+  assert.deepEqual(empty.customProcesses, []);
+  assert.deepEqual(empty.processSuppliersByName, {});
+});
+
+test("Process calculations handle unit, sqin, per1000, and fixed Freight accurately", () => {
+  assert.equal(
+    calcProcessAmount({ processName: "Offset Printing", supplier: "", sizeLw: "", calcMode: "unit", qty: 4, rate: 1400, amount: 0, prevRate: "" }),
+    5600
+  );
+  assert.equal(
+    calcProcessAmount({ processName: "Matt Lamination", supplier: "", sizeLw: "12.50x21.75", calcMode: "sqin", qty: 9950, rate: 0.4, amount: 0, prevRate: "" }),
+    10820.63
+  );
+  assert.equal(
+    calcProcessAmount({ processName: "Folder Gluer / Side Pasting", supplier: "", sizeLw: "", calcMode: "per1000", qty: 9950, rate: 140, amount: 0, prevRate: "" }),
+    1393
+  );
+  // Freight: fixed cost independent of qty (null, 0, or large qty)
+  assert.equal(
+    calcProcessAmount({ processName: "Freight", supplier: "", sizeLw: "", calcMode: "fixed", qty: null, rate: 1250.5, amount: 0, prevRate: "" }),
+    1250.5
+  );
+  assert.equal(
+    calcProcessAmount({ processName: "Freight", supplier: "", sizeLw: "", calcMode: "fixed", qty: 50000, rate: 1250.5, amount: 0, prevRate: "" }),
+    1250.5
+  );
+});
+
+test("Default processes include Freight as fixed cost and link 4 processes to Job Size", () => {
+  assert.equal(DEFAULT_PROCESSES[0].sizeLw, "605 x 745");
+  assert.equal(DEFAULT_PROCESSES[1].sizeLw, "605 x 745");
+  for (const idx of JOB_SIZE_LINKED_INDICES) {
+    assert.equal(DEFAULT_PROCESSES[idx].sizeLw, "");
+  }
+  const freight = DEFAULT_PROCESSES.find((p) => p.processName === "Freight");
+  assert.ok(freight);
+  assert.equal(freight.calcMode, "fixed");
+});
