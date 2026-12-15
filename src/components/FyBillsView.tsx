@@ -236,7 +236,7 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
                     </td>
                     <td className="py-3 px-4">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                           r.billStatus === "Billed"
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : "bg-rose-50 text-rose-700 border-rose-200"

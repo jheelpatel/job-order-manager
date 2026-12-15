@@ -27,11 +27,27 @@ function StatusBadge({ value }: { value: string }) {
         ? "bg-amber-50 text-amber-700 border-amber-200"
         : "bg-rose-50 text-rose-700 border-rose-200";
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${cls}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${cls}`}>
       {value}
     </span>
   );
 }
+
+const MONTH_OPTIONS = [
+  { value: "ALL", label: "All Months" },
+  { value: "01", label: "Jan" },
+  { value: "02", label: "Feb" },
+  { value: "03", label: "Mar" },
+  { value: "04", label: "Apr" },
+  { value: "05", label: "May" },
+  { value: "06", label: "Jun" },
+  { value: "07", label: "Jul" },
+  { value: "08", label: "Aug" },
+  { value: "09", label: "Sep" },
+  { value: "10", label: "Oct" },
+  { value: "11", label: "Nov" },
+  { value: "12", label: "Dec" },
+];
 
 export function JobHistoryView({
   jobs,
@@ -49,10 +65,27 @@ export function JobHistoryView({
   onRequestDelete,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [monthFilter, setMonthFilter] = useState<string>("ALL");
+  const [yearFilter, setYearFilter] = useState<string>("ALL");
+
+  const currentYear = String(new Date().getFullYear());
+  const yearOptions = [
+    ...new Set([
+      currentYear,
+      ...jobs.map((j) => (j.orderDate || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y)),
+    ]),
+  ].sort((a, b) => b.localeCompare(a));
+
+  const visibleJobs = jobs.filter((j) => {
+    const d = j.orderDate || "";
+    const matchYear = yearFilter === "ALL" || d.slice(0, 4) === yearFilter;
+    const matchMonth = monthFilter === "ALL" || d.slice(5, 7) === monthFilter;
+    return matchYear && matchMonth;
+  });
 
   // Clear selections that are no longer in the visible jobs list
   useEffect(() => {
-    const visibleIds = new Set(jobs.map((j) => j.id).filter((id): id is number => id != null));
+    const visibleIds = new Set(visibleJobs.map((j) => j.id).filter((id): id is number => id != null));
     setSelectedIds((prev) => {
       const next = new Set<number>();
       prev.forEach((id) => {
@@ -60,9 +93,9 @@ export function JobHistoryView({
       });
       return next.size === prev.size ? prev : next;
     });
-  }, [jobs]);
+  }, [jobs, monthFilter, yearFilter]);
 
-  const selectableJobs = jobs.filter((j) => j.id != null);
+  const selectableJobs = visibleJobs.filter((j) => j.id != null);
   const allSelected = selectableJobs.length > 0 && selectableJobs.every((j) => selectedIds.has(j.id!));
   const selectedJobs = selectableJobs.filter((j) => selectedIds.has(j.id!));
 
@@ -83,8 +116,8 @@ export function JobHistoryView({
     });
   }
 
-  const inProgressCount = jobs.filter((j) => j.jobStatus === "In Progress").length;
-  const billPendingCount = jobs.filter((j) => j.billStatus === "Bill Pending").length;
+  const inProgressCount = visibleJobs.filter((j) => j.jobStatus === "In Progress").length;
+  const billPendingCount = visibleJobs.filter((j) => j.billStatus === "Bill Pending").length;
 
   return (
     <div className="space-y-5">
@@ -92,7 +125,7 @@ export function JobHistoryView({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Matching Orders</div>
-          <div className="text-2xl font-bold tabular-nums mt-1 text-slate-900">{jobs.length}</div>
+          <div className="text-2xl font-bold tabular-nums mt-1 text-slate-900">{visibleJobs.length}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Saved Clients</div>
@@ -127,7 +160,38 @@ export function JobHistoryView({
             </div>
           </div>
 
-          <div className="w-40">
+          <div className="w-32">
+            <label className="block text-xs font-medium text-slate-600 mb-1">Month</label>
+            <select
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:border-indigo-500"
+            >
+              {MONTH_OPTIONS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-28">
+            <label className="block text-xs font-medium text-slate-600 mb-1">Year</label>
+            <select
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:border-indigo-500"
+            >
+              <option value="ALL">All Years</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-36">
             <label className="block text-xs font-medium text-slate-600 mb-1">Job Status</label>
             <select
               value={jobStatusFilter}
@@ -236,7 +300,7 @@ export function JobHistoryView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {jobs.map((job) => {
+              {visibleJobs.map((job) => {
                 const isSelected = job.id != null && selectedIds.has(job.id);
                 return (
                   <tr
@@ -334,9 +398,9 @@ export function JobHistoryView({
           </table>
         </div>
 
-        {jobs.length === 0 && (
+        {visibleJobs.length === 0 && (
           <div className="py-12 text-center text-xs text-slate-500">
-            No job orders match your query. Try searching by Party Name, Product Code, or Job Number.
+            No job orders match your query. Try adjusting the search, month/year, or status filters.
           </div>
         )}
       </div>
