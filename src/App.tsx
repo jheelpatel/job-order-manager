@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload, AlertTriangle } from "lucide-react";
+import pkg from "../package.json";
 import type { JobOrder } from "./types";
 import { api } from "./lib/api";
 import { JobHistoryView } from "./components/JobHistoryView";
@@ -169,7 +170,10 @@ export default function App() {
               <span className="text-white">M</span>
             </div>
             <div>
-              <h1 className="text-base font-bold leading-tight text-slate-900">Job Order Manager</h1>
+              <h1 className="text-base font-bold leading-tight text-slate-900">
+                Job Order Manager{" "}
+                <span className="text-xs font-mono font-semibold text-slate-500">v{pkg.version}</span>
+              </h1>
               <p className="text-xs text-slate-500">Mastermind Offset Printing</p>
             </div>
           </div>
