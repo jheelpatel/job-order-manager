@@ -71,6 +71,16 @@ export interface StockEntry {
   referenceNote: string;
 }
 
+export interface StockLastUsedJob {
+  jobId: number;
+  serialNo: string;
+  jobNo: string;
+  partyName: string;
+  jobName: string;
+  usedDate: string;
+  sheetsUsed: number;
+}
+
 export interface StockBucket {
   key: string;
   printingPlace: string;
@@ -81,6 +91,7 @@ export interface StockBucket {
   inward: number;
   issued: number;
   closing: number;
+  lastUsedJob?: StockLastUsedJob | null;
   entries: StockEntry[];
 }
 

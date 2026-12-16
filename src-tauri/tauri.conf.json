@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Job Order Manager",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "identifier": "com.mastermind.jobordermanager",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Job Order Manager v0.1.14 — Mastermind Offset Printing",
+        "title": "Job Order Manager v0.1.15 — Mastermind Offset Printing",
         "width": 1280,
         "height": 860,
         "minWidth": 960,

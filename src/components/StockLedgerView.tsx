@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Layers, Trash2, X, Pencil } from "lucide-react";
 import type { StockBucket, StockEntry } from "../types";
 import { api } from "../lib/api";
+import { formatDisplayDate } from "../lib/calc";
+import { DimInput } from "./DimInput";
 
 interface Props {
   refreshTrigger: number;
   onNotify: (msg: string) => void;
+  onOpenJob: (jobId: number) => void;
 }
 
-export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
+export function StockLedgerView({ refreshTrigger, onNotify, onOpenJob }: Props) {
   const [allBuckets, setAllBuckets] = useState<StockBucket[]>([]);
   const [filteredBuckets, setFilteredBuckets] = useState<StockBucket[]>([]);
   const [pressFilter, setPressFilter] = useState("ALL");
@@ -281,17 +284,19 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
                 <th className="py-2.5 px-4 font-semibold">Offsite Printing Place</th>
                 <th className="py-2.5 px-4 font-semibold">Material</th>
-                <th className="py-2.5 px-4 font-semibold">Size (L×W)</th>
+                <th className="py-2.5 px-4 font-semibold">Size (L × W)</th>
                 <th className="py-2.5 px-4 font-semibold text-right">GSM/KG</th>
                 <th className="py-2.5 px-4 font-semibold text-right">Opening</th>
                 <th className="py-2.5 px-4 font-semibold text-right">Purchase / Inward</th>
                 <th className="py-2.5 px-4 font-semibold text-right">Issued to Machine</th>
                 <th className="py-2.5 px-4 font-semibold text-right">Closing Stock</th>
+                <th className="py-2.5 px-4 font-semibold">Last Used In Job</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredBuckets.map((b) => {
                 const isSel = b.key === selectedKey;
+                const lu = b.lastUsedJob;
                 return (
                   <tr
                     key={b.key}
@@ -302,7 +307,7 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
                   >
                     <td className="py-3 px-4 font-semibold text-slate-900">{b.printingPlace}</td>
                     <td className="py-3 px-4 text-slate-700">{b.materialName}</td>
-                    <td className="py-3 px-4 font-mono text-slate-800">{b.sizeLw}</td>
+                    <td className="py-3 px-4 font-mono text-slate-800 whitespace-nowrap">{b.sizeLw}</td>
                     <td className="py-3 px-4 text-right tabular-nums text-slate-700">{b.gsm}</td>
                     <td className="py-3 px-4 text-right tabular-nums text-slate-500">
                       {b.opening.toLocaleString("en-IN")}
@@ -313,12 +318,33 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
                     <td className="py-3 px-4 text-right tabular-nums text-rose-600 font-medium">
                       -{b.issued.toLocaleString("en-IN")}
                     </td>
-                    <td className="py-3 px-4 text-right tabular-nums font-bold text-slate-900">
+                    <td className="py-3 px-4 text-right tabular-nums font-bold text-slate-900 whitespace-nowrap">
                       {b.closing.toLocaleString("en-IN")}
                       {b.closing <= 1000 && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                           Low
                         </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
+                      {lu ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenJob(lu.jobId)}
+                          className="text-left group inline-flex flex-col gap-0.5 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:border-indigo-400 transition cursor-pointer"
+                        >
+                          <span className="font-semibold text-indigo-600 group-hover:underline font-mono">
+                            Sr. #{lu.serialNo} • Job #{lu.jobNo}
+                          </span>
+                          <span className="text-[11px] text-slate-600">
+                            {lu.partyName} — {lu.jobName}
+                          </span>
+                          <span className="text-[10px] text-slate-400 tabular-nums">
+                            {lu.sheetsUsed.toLocaleString("en-IN")} sheets on {formatDisplayDate(lu.usedDate)}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 italic">Not used yet</span>
                       )}
                     </td>
                   </tr>
@@ -376,7 +402,7 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
                     return (
                       <tr key={e.id ?? i}>
                         <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap text-slate-600">
-                          {e.entryDate}
+                          {formatDisplayDate(e.entryDate)}
                         </td>
                         <td className="py-2.5 px-4 font-semibold text-slate-800">{e.entryType}</td>
                         <td className="py-2.5 px-4 text-slate-500">{e.referenceNote || "—"}</td>
@@ -487,13 +513,7 @@ export function StockLedgerView({ refreshTrigger, onNotify }: Props) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-500 mb-1">Sheet Size (L × W) *</label>
-                  <input
-                    required
-                    value={mSize}
-                    onChange={(e) => setMSize(e.target.value)}
-                    placeholder="22 x 28"
-                    className="w-full px-2.5 py-2 rounded-md border border-slate-300 font-mono"
-                  />
+                  <DimInput required value={mSize} onChange={setMSize} />
                 </div>
                 <div>
                   <label className="block text-slate-500 mb-1">GSM / KG *</label>

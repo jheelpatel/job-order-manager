@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Printer, Copy, Trash2, X, Check, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
-import { formatCurrency, jobProcessTotal } from "../lib/calc";
+import { formatCurrency, formatDisplayDate, jobProcessTotal } from "../lib/calc";
 
 interface Props {
   job: JobOrder;
@@ -50,7 +50,7 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
               Job Order #{job.jobNo} — {job.jobName}
             </h3>
             <p className="text-xs text-slate-500">
-              {job.partyName} • Date: {job.orderDate} • Serial #{job.serialNo || "—"} • Pro Code: {job.proCode || "—"}
+              {job.partyName} • Date: {formatDisplayDate(job.orderDate)} • Serial #{job.serialNo || "—"} • Pro Code: {job.proCode || "—"}
               {job.batchNo ? ` • Batch: ${job.batchNo}` : ""}
               {job.orderRate ? ` • Rate: ₹${Number(job.orderRate).toFixed(2)}` : ""}
             </p>

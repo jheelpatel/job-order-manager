@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { FormSuggestions, ImportResult, JobOrder, NextNumbers, StockBucket, StockEntry } from "../types";
+import { canonicalizeSizeStr } from "./calc.ts";
 
 const STORAGE_KEY = "job_order_manager_fallback_v2";
 const STOCK_STORAGE_KEY = "job_order_manager_stock_v1";
@@ -179,6 +180,13 @@ export const api = {
         return matchQ && matchStatus && matchBill;
       })
       .sort((a, b) => b.orderDate.localeCompare(a.orderDate) || (parseInt(b.serialNo, 10) || 0) - (parseInt(a.serialNo, 10) || 0));
+  },
+
+  async getJob(id: number): Promise<JobOrder | null> {
+    if (isTauriRuntime()) {
+      return invoke<JobOrder | null>("get_job", { id });
+    }
+    return readLocalJobs().find((j) => j.id === id) ?? null;
   },
 
   async createJob(job: JobOrder): Promise<number> {
@@ -485,8 +493,10 @@ export const api = {
     const entries = [...readLocalStock()].sort(
       (a, b) => a.entryDate.localeCompare(b.entryDate) || (a.id ?? 0) - (b.id ?? 0)
     );
+    const localJobs = readLocalJobs();
     const map = new Map<string, StockBucket>();
-    for (const e of entries) {
+    for (const rawEntry of entries) {
+      const e: StockEntry = { ...rawEntry, sizeLw: canonicalizeSizeStr(rawEntry.sizeLw) };
       const key = `${e.printingPlace.trim().toLowerCase()}|${e.materialName.trim().toLowerCase()}|${normSize(e.sizeLw)}|${e.gsm}`;
       let b = map.get(key);
       if (!b) {
@@ -494,12 +504,13 @@ export const api = {
           key,
           printingPlace: e.printingPlace.trim(),
           materialName: e.materialName.trim(),
-          sizeLw: e.sizeLw.trim(),
+          sizeLw: e.sizeLw,
           gsm: e.gsm,
           opening: 0,
           inward: 0,
           issued: 0,
           closing: 0,
+          lastUsedJob: null,
           entries: [],
         };
         map.set(key, b);
@@ -508,6 +519,20 @@ export const api = {
       else b.inward += e.sheetsIn;
       b.issued += e.sheetsOut;
       b.closing = b.opening + b.inward - b.issued;
+      if (e.sheetsOut > 0 && e.jobOrderId != null) {
+        const matched = localJobs.find((j) => j.id === e.jobOrderId);
+        if (matched && matched.id != null) {
+          b.lastUsedJob = {
+            jobId: matched.id,
+            serialNo: matched.serialNo,
+            jobNo: matched.jobNo,
+            partyName: matched.partyName,
+            jobName: matched.jobName,
+            usedDate: e.entryDate,
+            sheetsUsed: e.sheetsOut,
+          };
+        }
+      }
       b.entries.push(e);
     }
 

@@ -90,6 +90,18 @@ pub struct StockEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct StockLastUsedJob {
+    pub job_id: i64,
+    pub serial_no: String,
+    pub job_no: String,
+    pub party_name: String,
+    pub job_name: String,
+    pub used_date: String,
+    pub sheets_used: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StockBucket {
     pub key: String,
     pub printing_place: String,
@@ -100,6 +112,7 @@ pub struct StockBucket {
     pub inward: i64,
     pub issued: i64,
     pub closing: i64,
+    pub last_used_job: Option<StockLastUsedJob>,
     pub entries: Vec<StockEntry>,
 }
 
@@ -338,9 +351,9 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             job.part,
             job.print_qty,
             job.ups,
-            job.material_size_lw,
-            job.job_size_lw,
-            job.corrugation_size,
+            format_canonical_size(&job.material_size_lw),
+            format_canonical_size(&job.job_size_lw),
+            format_canonical_size(&job.corrugation_size),
             job.corrugation_gsm,
             job.reel_decal,
             job.remarks,
@@ -376,7 +389,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
                 p.process_name,
                 supplier_id,
                 p.supplier,
-                p.size_lw,
+                format_canonical_size(&p.size_lw),
                 p.calc_mode,
                 p.qty,
                 p.rate,
@@ -419,7 +432,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
                     job_id,
                     printing_place,
                     job.material_name.trim(),
-                    job.material_size_lw.trim(),
+                    format_canonical_size(&job.material_size_lw),
                     job.gsm,
                     job.stock_inward,
                     inw_date,
@@ -449,7 +462,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
                     job_id,
                     printing_place,
                     job.material_name.trim(),
-                    job.material_size_lw.trim(),
+                    format_canonical_size(&job.material_size_lw),
                     job.gsm,
                     job.sheets,
                     iss_date,
@@ -490,7 +503,7 @@ fn load_processes(conn: &Connection, job_id: i64) -> Result<Vec<JobProcess>> {
     Ok(list)
 }
 
-fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
+pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>> {
     let job_opt = conn
         .query_row(
             "SELECT
@@ -736,9 +749,9 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             job.part,
             job.print_qty,
             job.ups,
-            job.material_size_lw,
-            job.job_size_lw,
-            job.corrugation_size,
+            format_canonical_size(&job.material_size_lw),
+            format_canonical_size(&job.job_size_lw),
+            format_canonical_size(&job.corrugation_size),
             job.corrugation_gsm,
             job.reel_decal,
             job.remarks,
@@ -775,7 +788,7 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
                 p.process_name,
                 supplier_id,
                 p.supplier,
-                p.size_lw,
+                format_canonical_size(&p.size_lw),
                 p.calc_mode,
                 p.qty,
                 p.rate,
@@ -819,7 +832,7 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
                     job_id,
                     printing_place,
                     job.material_name.trim(),
-                    job.material_size_lw.trim(),
+                    format_canonical_size(&job.material_size_lw),
                     job.gsm,
                     job.stock_inward,
                     inw_date,
@@ -849,7 +862,7 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
                     job_id,
                     printing_place,
                     job.material_name.trim(),
-                    job.material_size_lw.trim(),
+                    format_canonical_size(&job.material_size_lw),
                     job.gsm,
                     job.sheets,
                     iss_date,
@@ -1109,6 +1122,21 @@ fn norm_size(s: &str) -> String {
         .collect()
 }
 
+fn format_canonical_size(s: &str) -> String {
+    let cleaned = s.trim().replace('×', "x").replace('X', "x");
+    let parts: Vec<&str> = cleaned.split('x').map(|p| p.trim()).collect();
+    if parts.len() == 2 {
+        match (parts[0].is_empty(), parts[1].is_empty()) {
+            (false, false) => format!("{} x {}", parts[0], parts[1]),
+            (false, true) => parts[0].to_string(),
+            (true, false) => parts[1].to_string(),
+            (true, true) => String::new(),
+        }
+    } else {
+        cleaned
+    }
+}
+
 pub fn get_stock_balance(
     conn: &Connection,
     printing_place: &str,
@@ -1176,7 +1204,8 @@ pub fn list_stock_buckets(
 
     let mut buckets: BTreeMap<String, StockBucket> = BTreeMap::new();
     for item in rows {
-        let entry = item?;
+        let mut entry = item?;
+        entry.size_lw = format_canonical_size(&entry.size_lw);
         let key = format!(
             "{}|{}|{}|{}",
             entry.printing_place.trim().to_lowercase(),
@@ -1188,12 +1217,13 @@ pub fn list_stock_buckets(
             key,
             printing_place: entry.printing_place.trim().to_string(),
             material_name: entry.material_name.trim().to_string(),
-            size_lw: entry.size_lw.trim().to_string(),
+            size_lw: entry.size_lw.clone(),
             gsm: entry.gsm,
             opening: 0,
             inward: 0,
             issued: 0,
             closing: 0,
+            last_used_job: None,
             entries: Vec::new(),
         });
 
@@ -1204,6 +1234,34 @@ pub fn list_stock_buckets(
         }
         bucket.issued += entry.sheets_out;
         bucket.closing = bucket.opening + bucket.inward - bucket.issued;
+
+        // Track the most recent job where this stock was issued (rows are ordered ASC by date, id)
+        if entry.sheets_out > 0 {
+            if let Some(jid) = entry.job_order_id {
+                if let Ok(Some((serial_no, job_no, party_name, job_name))) = conn
+                    .query_row(
+                        "SELECT j.serial_no, j.job_no, c.party_name, j.job_name
+                         FROM job_orders j
+                         INNER JOIN clients c ON c.id = j.client_id
+                         WHERE j.id = ?1",
+                        params![jid],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()
+                {
+                    bucket.last_used_job = Some(StockLastUsedJob {
+                        job_id: jid,
+                        serial_no,
+                        job_no,
+                        party_name,
+                        job_name,
+                        used_date: entry.entry_date.clone(),
+                        sheets_used: entry.sheets_out,
+                    });
+                }
+            }
+        }
+
         bucket.entries.push(entry);
     }
 
@@ -1228,6 +1286,7 @@ pub fn list_stock_buckets(
 }
 
 pub fn add_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<i64> {
+    let canonical_size = format_canonical_size(&entry.size_lw);
     conn.execute(
         "INSERT INTO stock_ledger (
             job_order_id, printing_place, material_name, size_lw, gsm,
@@ -1237,7 +1296,7 @@ pub fn add_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<i64> {
             entry.job_order_id,
             entry.printing_place.trim(),
             entry.material_name.trim(),
-            entry.size_lw.trim(),
+            canonical_size,
             entry.gsm,
             entry.entry_type.trim(),
             entry.sheets_in,
@@ -1253,6 +1312,7 @@ pub fn update_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<()> {
     let id = entry
         .id
         .ok_or_else(|| rusqlite::Error::InvalidParameterName("Missing stock entry id".into()))?;
+    let canonical_size = format_canonical_size(&entry.size_lw);
     conn.execute(
         "UPDATE stock_ledger SET
             printing_place = ?1,
@@ -1268,7 +1328,7 @@ pub fn update_stock_entry(conn: &Connection, entry: &StockEntry) -> Result<()> {
         params![
             entry.printing_place.trim(),
             entry.material_name.trim(),
-            entry.size_lw.trim(),
+            canonical_size,
             entry.gsm,
             entry.entry_type.trim(),
             entry.sheets_in,

@@ -68,13 +68,29 @@ export function formatCurrency(val: number): string {
 export function formatDisplayDate(isoDate: string): string {
   if (!isoDate) return "";
   const parts = isoDate.split("-");
-  return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : isoDate;
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoDate;
 }
 
 export function splitDims(dimStr: string): [string, string] {
   const parts = (dimStr || "")
+    .replace(/×/g, "x")
     .toLowerCase()
     .split("x")
     .map((s) => s.trim());
   return [parts[0] || "", parts[1] || ""];
+}
+
+export function formatCanonicalSize(l: string, w: string): string {
+  const tl = l.trim();
+  const tw = w.trim();
+  if (tl && tw) return `${tl} x ${tw}`;
+  if (tl) return `${tl} x `;
+  if (tw) return ` x ${tw}`;
+  return "";
+}
+
+export function canonicalizeSizeStr(dimStr: string): string {
+  const [l, w] = splitDims(dimStr);
+  if (l && w) return `${l} x ${w}`;
+  return (l || w || "").trim();
 }

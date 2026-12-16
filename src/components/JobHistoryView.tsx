@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Printer, Copy, Eye, Search, Trash2, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
-import { formatCurrency, jobProcessTotal } from "../lib/calc";
+import { formatCurrency, formatDisplayDate, jobProcessTotal } from "../lib/calc";
 
 interface Props {
   jobs: JobOrder[];
@@ -329,8 +329,8 @@ export function JobHistoryView({
                         Job #{job.jobNo} {job.proCode ? `• Code ${job.proCode}` : ""}
                       </div>
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap tabular-nums text-slate-600">
-                      {job.orderDate}
+                    <td className="py-3 px-3 whitespace-nowrap tabular-nums text-slate-600 font-mono">
+                      {formatDisplayDate(job.orderDate)}
                     </td>
                     <td className="py-3 px-3 font-medium text-slate-900">{job.partyName}</td>
                     <td className="py-3 px-3">

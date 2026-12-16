@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileSpreadsheet, Printer, Eye, Search, Calendar } from "lucide-react";
 import type { JobOrder } from "../types";
 import { api } from "../lib/api";
-import { formatCurrency, jobProcessTotal } from "../lib/calc";
+import { formatCurrency, formatDisplayDate, jobProcessTotal } from "../lib/calc";
 
 interface Props {
   onViewJob: (job: JobOrder) => void;
@@ -82,8 +82,8 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
       ...rows.map((r) =>
         [
           r.billNo || "",
-          r.billDate || "",
-          r.orderDate,
+          formatDisplayDate(r.billDate || ""),
+          formatDisplayDate(r.orderDate),
           r.serialNo,
           r.jobNo,
           r.proCode,
@@ -220,7 +220,7 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="font-bold font-mono text-slate-900">{r.billNo || "—"}</div>
                       <div className="text-[11px] text-slate-500 tabular-nums">
-                        {r.billDate ? `Bill: ${r.billDate}` : `Order: ${r.orderDate}`}
+                        {r.billDate ? `Bill: ${formatDisplayDate(r.billDate)}` : `Order: ${formatDisplayDate(r.orderDate)}`}
                       </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap font-mono text-slate-700">

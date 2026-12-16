@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calcProcessAmount, DEFAULT_PROCESSES, JOB_SIZE_LINKED_INDICES } from "./calc.ts";
+import {
+  calcProcessAmount,
+  canonicalizeSizeStr,
+  DEFAULT_PROCESSES,
+  formatDisplayDate,
+  JOB_SIZE_LINKED_INDICES,
+} from "./calc.ts";
 import { buildFormSuggestions } from "./api.ts";
 import type { JobOrder, StockEntry } from "../types.ts";
 
@@ -128,4 +134,13 @@ test("Default processes include Freight as fixed cost and link 4 processes to Jo
   const freight = DEFAULT_PROCESSES.find((p) => p.processName === "Freight");
   assert.ok(freight);
   assert.equal(freight.calcMode, "fixed");
+});
+
+test("Dimensions canonicalize uniformly and dates format as dd/mm/yyyy", () => {
+  assert.equal(canonicalizeSizeStr("605x745"), "605 x 745");
+  assert.equal(canonicalizeSizeStr("605 x 745"), "605 x 745");
+  assert.equal(canonicalizeSizeStr("605 × 745"), "605 x 745");
+  assert.equal(canonicalizeSizeStr("  22  x   28 "), "22 x 28");
+  assert.equal(formatDisplayDate("2026-11-25"), "25/11/2026");
+  assert.equal(formatDisplayDate("2026-04-01"), "01/04/2026");
 });

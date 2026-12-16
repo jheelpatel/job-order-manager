@@ -21,6 +21,12 @@ fn list_jobs(
 }
 
 #[tauri::command]
+fn get_job(state: State<'_, AppState>, id: i64) -> Result<Option<JobOrder>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    db::load_job_by_id(&conn, id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn create_job(state: State<'_, AppState>, job: JobOrder) -> Result<i64, String> {
     let mut conn = state.db.lock().map_err(|e| e.to_string())?;
     db::create_job(&mut conn, &job).map_err(|e| e.to_string())
@@ -169,6 +175,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_jobs,
             list_jobs_by_fy,
+            get_job,
             create_job,
             update_job,
             update_job_status,

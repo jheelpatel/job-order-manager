@@ -6,11 +6,13 @@ import {
   calcProcessAmount,
   DEFAULT_PROCESSES,
   formatCurrency,
+  formatDisplayDate,
   isLaminationProcess,
   JOB_SIZE_LINKED_INDICES,
   LAMINATION_INDEX,
   normalizeProcessKey,
 } from "../lib/calc";
+import { DimInput } from "./DimInput";
 
 export type FormMode = "new" | "backfill";
 
@@ -28,10 +30,7 @@ interface Props {
 }
 
 function formatShortDate(isoDate: string): string {
-  if (!isoDate) return "";
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
+  return formatDisplayDate(isoDate);
 }
 
 function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
@@ -638,7 +637,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
             <span>
               <strong>Older Order Found:</strong> Job <strong>#{matchedPrev.jobNo}</strong> (Sr. #{matchedPrev.serialNo},{" "}
-              {matchedPrev.orderDate}) — <strong>{matchedPrev.partyName}</strong> • {matchedPrev.jobName} • Paper ₹
+              {formatDisplayDate(matchedPrev.orderDate)}) — <strong>{matchedPrev.partyName}</strong> • {matchedPrev.jobName} • Paper ₹
               {matchedPrev.paperRate}, Supply ₹{matchedPrev.supplyRate}.
             </span>
           </div>
@@ -908,23 +907,17 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
 
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Material Size (L×W)</label>
-            <input
-              type="text"
-              list="mat-sizes-datalist"
+            <label className="block text-xs text-slate-500 mb-1">Material Size (L × W)</label>
+            <DimInput
               value={form.materialSizeLw}
-              onChange={(e) => setField("materialSizeLw", e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
+              onChange={(v) => setField("materialSizeLw", v)}
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Job Size (L×W)</label>
-            <input
-              type="text"
-              list="job-sizes-datalist"
+            <label className="block text-xs text-slate-500 mb-1">Job Size (L × W)</label>
+            <DimInput
               value={form.jobSizeLw}
-              onChange={(e) => setField("jobSizeLw", e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
+              onChange={(v) => setField("jobSizeLw", v)}
             />
           </div>
           <div>
@@ -1021,7 +1014,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               <tr className="border-b border-slate-200 text-slate-500">
                 <th className="py-2 pr-2 font-semibold">Process</th>
                 <th className="py-2 px-1 font-semibold">Supplier</th>
-                <th className="py-2 px-1 font-semibold w-28">Size</th>
+                <th className="py-2 px-1 font-semibold w-36">Size (L × W)</th>
                 <th className="py-2 px-1 font-semibold w-28">Calc Mode</th>
                 <th className="py-2 px-1 font-semibold w-24 text-right">Qty</th>
                 <th className="py-2 px-1 font-semibold w-24 text-right">Rate</th>
@@ -1143,13 +1136,11 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                       </datalist>
                     </td>
                     <td className="py-1.5 px-1">
-                      <input
-                        type="text"
+                      <DimInput
+                        compact
                         disabled={isLamDisabled}
                         value={p.sizeLw}
-                        onChange={(e) => updateProcess(idx, { sizeLw: e.target.value })}
-                        placeholder="L x W"
-                        className="w-full px-2 py-1 rounded border border-slate-300 text-xs font-mono disabled:bg-slate-100"
+                        onChange={(v) => updateProcess(idx, { sizeLw: v })}
                       />
                     </td>
                     <td className="py-1.5 px-1">

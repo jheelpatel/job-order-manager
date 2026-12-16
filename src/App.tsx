@@ -278,7 +278,15 @@ export default function App() {
             onRequestDelete={setPendingDelete}
           />
         ) : tab === "stock-ledger" ? (
-          <StockLedgerView refreshTrigger={refreshTick} onNotify={showToast} />
+          <StockLedgerView
+            refreshTrigger={refreshTick}
+            onNotify={showToast}
+            onOpenJob={async (jobId) => {
+              const found = await api.getJob(jobId);
+              if (found) setSelectedJob(found);
+              else showToast("Could not find that job order");
+            }}
+          />
         ) : tab === "fy-bills" ? (
           <FyBillsView
             onViewJob={setSelectedJob}
