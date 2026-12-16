@@ -59,6 +59,7 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     part: 0,
     printQty: 0,
     ups: 0,
+    finalCnt: null,
     materialSizeLw: "605 x 745",
     jobSizeLw: "",
     corrugationSize: "",
@@ -214,6 +215,7 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
     f.part > 0 ||
     f.printQty > 0 ||
     f.ups > 0 ||
+    (f.finalCnt != null && f.finalCnt > 0) ||
     (f.materialSizeLw.trim() && f.materialSizeLw.trim() !== "605 x 745") ||
     f.jobSizeLw.trim() ||
     f.billNo.trim() ||
@@ -836,7 +838,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">KG / GSM</label>
             <input
@@ -902,6 +904,16 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 className="w-1/3 px-2 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
               />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">Final Counter</label>
+            <input
+              type="number"
+              value={form.finalCnt ?? ""}
+              onChange={(e) => setField("finalCnt", e.target.value === "" ? null : Number(e.target.value))}
+              placeholder="e.g. 9950"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
+            />
           </div>
         </div>
 

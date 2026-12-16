@@ -50,6 +50,15 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
         {/* Printable A4 Sheet */}
         <div className="p-6 bg-slate-100 print:p-0 print:bg-white">
           <div className="print-sheet">
+            {/* Left-edge Center Punch Marker */}
+            <div className="print-punch-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <circle cx="9" cy="9" r="3.2" stroke="#374151" strokeWidth="1" />
+                <line x1="9" y1="1" x2="9" y2="17" stroke="#374151" strokeWidth="0.9" />
+                <line x1="1" y1="9" x2="17" y2="9" stroke="#374151" strokeWidth="0.9" />
+              </svg>
+            </div>
+
             {/* Header Box */}
             <div
               className="print-box"
@@ -95,48 +104,50 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               </div>
             </div>
 
-            {/* Top Metadata Grid */}
+            {/* Top Metadata Grid (regular headings, bold values) */}
             <div className="print-box">
               <table>
                 <tbody>
                   <tr>
                     <td style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", padding: "6px 10px", width: "33.3%" }}>
-                      <span className="print-label">JOB NO.:</span>
-                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px" }}>{job.jobNo}</span>
+                      <span className="print-meta-label">JOB NO.:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.jobNo}</span>
                     </td>
                     <td style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", padding: "6px 10px", width: "33.3%" }}>
-                      <span className="print-label">MONTH:</span>
-                      <span style={{ fontWeight: 600, fontSize: "12px", marginLeft: "6px" }}>{job.month}</span>
+                      <span className="print-meta-label">MONTH:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.month}</span>
                     </td>
                     <td style={{ borderBottom: "1px solid #374151", padding: "6px 10px", width: "33.3%" }}>
-                      <span className="print-label">SERIAL NO.:</span>
-                      <span style={{ fontWeight: 600, fontSize: "12px", marginLeft: "6px" }}>{job.serialNo}</span>
+                      <span className="print-meta-label">SERIAL NO.:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.serialNo}</span>
                     </td>
                   </tr>
                   <tr>
                     <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
-                      <span className="print-label">PRO. CODE:</span>
-                      <span style={{ fontWeight: 600, fontSize: "12px", marginLeft: "6px" }}>{job.proCode}</span>
+                      <span className="print-meta-label">PRO. CODE:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.proCode}</span>
                       {job.batchNo && (
-                        <span style={{ marginLeft: "10px", fontSize: "11px" }}>
-                          <span className="print-label">BATCH:</span> <strong>{job.batchNo}</strong>
+                        <span style={{ marginLeft: "10px", fontSize: "12px" }}>
+                          <span className="print-meta-label">BATCH:</span>{" "}
+                          <strong style={{ fontWeight: 700, color: "#111827" }}>{job.batchNo}</strong>
                         </span>
                       )}
                     </td>
                     <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
-                      <span className="print-label">REQ. QTY.:</span>
-                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px" }}>
+                      <span className="print-meta-label">REQ. QTY.:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {Number(job.reqQty).toLocaleString("en-IN")}
                       </span>
                       {job.orderRate ? (
-                        <span style={{ marginLeft: "10px", fontSize: "11px" }}>
-                          <span className="print-label">RATE:</span> <strong>₹{Number(job.orderRate).toFixed(2)}</strong>
+                        <span style={{ marginLeft: "10px", fontSize: "12px" }}>
+                          <span className="print-meta-label">RATE:</span>{" "}
+                          <strong style={{ fontWeight: 700, color: "#111827" }}>₹{Number(job.orderRate).toFixed(2)}</strong>
                         </span>
                       ) : null}
                     </td>
                     <td style={{ padding: "6px 10px" }}>
-                      <span className="print-label">DATE:</span>
-                      <span style={{ fontWeight: 600, fontSize: "12px", marginLeft: "6px" }}>
+                      <span className="print-meta-label">DATE:</span>
+                      <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {formatDisplayDate(job.orderDate)}
                       </span>
                     </td>
@@ -221,7 +232,9 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">FINAL CNT:</span>
-                  <div className="print-val" style={{ flex: 1 }} />
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>
+                    {job.finalCnt != null ? job.finalCnt : ""}
+                  </div>
                 </div>
               </div>
 
@@ -260,12 +273,8 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               </div>
             </div>
 
-            {/* Remarks & Status */}
-            <div className="print-box" style={{ padding: "7px 12px", display: "grid", gridTemplateColumns: "1fr 2fr", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
-                <span className="print-label">REEL DECAL:</span>
-                <div className="print-val" style={{ flex: 1 }}>{job.reelDecal}</div>
-              </div>
+            {/* Remarks */}
+            <div className="print-box" style={{ padding: "7px 12px" }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
                 <span className="print-label">REMARKS / NOTE:</span>
                 <div className="print-val" style={{ flex: 1 }}>{job.remarks}</div>

@@ -36,6 +36,7 @@ export interface JobOrder {
   part: number;
   printQty: number;
   ups: number;
+  finalCnt?: number | null;
   materialSizeLw: string;
   jobSizeLw: string;
   corrugationSize: string;

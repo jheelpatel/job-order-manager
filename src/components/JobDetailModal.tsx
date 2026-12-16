@@ -167,8 +167,10 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
               <div className="font-semibold">₹{Number(job.paperRate).toFixed(2)} ({job.paperSupplier || "—"})</div>
             </div>
             <div>
-              <div className="text-slate-500">Sheets / Print Qty / UPS</div>
-              <div className="font-semibold tabular-nums">{job.sheets} / {job.printQty} / {job.ups} UPS</div>
+              <div className="text-slate-500">Sheets / Print Qty / UPS / Final Cnt</div>
+              <div className="font-semibold tabular-nums">
+                {job.sheets} / {job.printQty} / {job.ups} UPS{job.finalCnt != null ? ` / ${job.finalCnt}` : ""}
+              </div>
             </div>
             <div>
               <div className="text-slate-500">Material Size</div>

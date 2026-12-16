@@ -46,6 +46,8 @@ pub struct JobOrder {
     pub part: i64,
     pub print_qty: i64,
     pub ups: i64,
+    #[serde(default)]
+    pub final_cnt: Option<i64>,
     pub material_size_lw: String,
     pub job_size_lw: String,
     pub corrugation_size: String,
@@ -196,6 +198,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             part INTEGER DEFAULT 1,
             print_qty INTEGER DEFAULT 0,
             ups INTEGER DEFAULT 1,
+            final_cnt INTEGER,
             material_size_lw TEXT DEFAULT '',
             job_size_lw TEXT DEFAULT '',
             corrugation_size TEXT DEFAULT '',
@@ -265,6 +268,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
         "ALTER TABLE job_orders ADD COLUMN batch_no TEXT DEFAULT ''",
         "ALTER TABLE job_orders ADD COLUMN order_rate REAL DEFAULT 0",
         "ALTER TABLE job_orders ADD COLUMN prev_order_rate TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN final_cnt INTEGER",
     ] {
         let _ = conn.execute(alter, []);
     }
@@ -320,7 +324,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             reel_decal, remarks, job_status, bill_status, bill_no, bill_date,
             final_supply, supply_rate, prev_supply_rate,
             stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date,
-            batch_no, order_rate, prev_order_rate
+            batch_no, order_rate, prev_order_rate, final_cnt
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11, ?12, ?13,
@@ -329,7 +333,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             ?24, ?25, ?26, ?27, ?28, ?29,
             ?30, ?31, ?32,
             ?33, ?34, ?35, ?36, ?37,
-            ?38, ?39, ?40
+            ?38, ?39, ?40, ?41
         )",
         params![
             job.job_no.trim(),
@@ -372,6 +376,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             job.batch_no.trim(),
             job.order_rate,
             job.prev_order_rate,
+            job.final_cnt,
         ],
     )?;
 
@@ -517,7 +522,8 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                 COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
                 COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
                 COALESCE(j.stock_issued_date, ''),
-                COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
+                COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
+                j.final_cnt
              FROM job_orders j
              INNER JOIN clients c ON c.id = j.client_id
              WHERE j.id = ?1",
@@ -565,6 +571,7 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                     batch_no: r.get(38)?,
                     order_rate: r.get(39)?,
                     prev_order_rate: r.get(40)?,
+                    final_cnt: r.get(41)?,
                     processes: Vec::new(),
                 })
             },
@@ -602,7 +609,8 @@ pub fn list_jobs(
             COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
             COALESCE(j.stock_issued_date, ''),
-            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
+            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
+            j.final_cnt
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE (?1 = ''
@@ -659,6 +667,7 @@ pub fn list_jobs(
             batch_no: r.get(38)?,
             order_rate: r.get(39)?,
             prev_order_rate: r.get(40)?,
+            final_cnt: r.get(41)?,
             processes: Vec::new(),
         })
     })?;
@@ -727,8 +736,8 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             bill_date = ?29, final_supply = ?30, supply_rate = ?31, prev_supply_rate = ?32,
             stock_printing_place = ?33, stock_opening = ?34, stock_inward = ?35,
             stock_inward_date = ?36, stock_issued_date = ?37,
-            batch_no = ?38, order_rate = ?39, prev_order_rate = ?40
-         WHERE id = ?41",
+            batch_no = ?38, order_rate = ?39, prev_order_rate = ?40, final_cnt = ?41
+         WHERE id = ?42",
         params![
             job.job_no.trim(),
             job.serial_no.trim(),
@@ -770,6 +779,7 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             job.batch_no.trim(),
             job.order_rate,
             job.prev_order_rate,
+            job.final_cnt,
             job_id,
         ],
     )?;
@@ -902,7 +912,8 @@ pub fn list_jobs_by_fy(
             COALESCE(j.stock_printing_place, ''), COALESCE(j.stock_opening, 0),
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
             COALESCE(j.stock_issued_date, ''),
-            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, '')
+            COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
+            j.final_cnt
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
@@ -955,6 +966,7 @@ pub fn list_jobs_by_fy(
             batch_no: r.get(38)?,
             order_rate: r.get(39)?,
             prev_order_rate: r.get(40)?,
+            final_cnt: r.get(41)?,
             processes: Vec::new(),
         })
     })?;

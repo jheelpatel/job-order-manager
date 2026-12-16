@@ -8,15 +8,29 @@
 /* A4 PRINTABLE JOB ORDER SHEET STYLES                       */
 /* ========================================================= */
 .print-sheet {
+  position: relative;
   background: #ffffff;
   color: #111827;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   width: 100%;
   max-width: 794px;
   margin: 0 auto;
-  padding: 24px 28px;
+  padding: 24px 24px 24px 58px;
   border: 1px solid #d1d5db;
   box-sizing: border-box;
+}
+
+.print-punch-mark {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .print-sheet table {
@@ -37,6 +51,14 @@
   text-transform: uppercase;
 }
 
+.print-meta-label {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: #4b5563;
+  text-transform: uppercase;
+}
+
 .print-val {
   font-size: 12px;
   font-weight: 500;
@@ -48,7 +70,7 @@
 
 @page {
   size: A4 portrait;
-  margin: 8mm;
+  margin: 8mm 8mm 8mm 8mm;
 }
 
 @media print {
@@ -78,7 +100,12 @@
 
   .print-sheet {
     border: none !important;
-    padding: 0 !important;
+    padding: 0 0 0 14mm !important;
     max-width: 100% !important;
+    min-height: 275mm;
+  }
+
+  .print-punch-mark {
+    left: 2mm !important;
   }
 }
