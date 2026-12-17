@@ -1,5 +1,6 @@
 import { Printer, X } from "lucide-react";
 import type { JobOrder } from "../types";
+import { api } from "../lib/api";
 import {
   DEFAULT_PROCESSES,
   formatDisplayDate,
@@ -35,7 +36,9 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => window.print()}
+              onClick={() => {
+                api.printWindow().catch(() => window.print());
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Print / Save as PDF
@@ -91,15 +94,19 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                 </div>
               </div>
               <div
+                className="print-job-order-badge"
                 style={{
-                  background: "#1f2937",
+                  backgroundColor: "#1f2937",
                   color: "#ffffff",
+                  border: "1.5px solid #1f2937",
                   fontSize: "17px",
                   fontWeight: 800,
                   letterSpacing: "0.09em",
                   padding: "4px 16px",
                   borderRadius: "4px",
                   lineHeight: 1.1,
+                  WebkitPrintColorAdjust: "exact",
+                  printColorAdjust: "exact",
                 }}
               >
                 JOB ORDER

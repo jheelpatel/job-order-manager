@@ -164,6 +164,11 @@ fn delete_stock_entry(state: State<'_, AppState>, id: i64) -> Result<(), String>
 }
 
 #[tauri::command]
+fn print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn get_form_suggestions(state: State<'_, AppState>) -> Result<FormSuggestions, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     db::get_form_suggestions(&conn).map_err(|e| e.to_string())
@@ -202,7 +207,8 @@ pub fn run() {
             add_stock_entry,
             update_stock_entry,
             delete_stock_entry,
-            get_form_suggestions
+            get_form_suggestions,
+            print_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

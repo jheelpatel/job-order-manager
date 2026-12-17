@@ -593,6 +593,13 @@ export const api = {
     }
     return buildFormSuggestions(readLocalJobs(), readLocalStock());
   },
+
+  async printWindow(): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke<void>("print_window");
+    }
+    window.print();
+  },
 };
 
 export function buildFormSuggestions(jobs: JobOrder[], stock: StockEntry[]): FormSuggestions {
