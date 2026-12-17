@@ -598,11 +598,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
     <form
       autoComplete="off"
       onSubmit={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") {
-          e.preventDefault();
-        }
-      }}
       className="space-y-5"
     >
       {/* Header */}
