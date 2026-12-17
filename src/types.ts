@@ -29,6 +29,7 @@ export interface JobOrder {
   spColor: string;
   materialName: string;
   gsm: number;
+  gsmUnit?: "GSM" | "KG" | string;
   paperRate: number;
   prevPaperRate: string;
   paperSupplier: string;
@@ -44,6 +45,8 @@ export interface JobOrder {
   reelDecal: string;
   remarks: string;
   jobStatus: string;
+  challanNo?: string;
+  challanDate?: string;
   billStatus: string;
   billNo: string;
   billDate: string;

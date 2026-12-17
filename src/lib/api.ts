@@ -304,13 +304,26 @@ export const api = {
     billStatus: string,
     billNo: string,
     billDate: string,
-    remarks: string
+    remarks: string,
+    challanNo = "",
+    challanDate = ""
   ): Promise<void> {
     if (isTauriRuntime()) {
-      return invoke<void>("update_job_status", { id, jobStatus, billStatus, billNo, billDate, remarks });
+      return invoke<void>("update_job_status", {
+        id,
+        jobStatus,
+        billStatus,
+        billNo,
+        billDate,
+        remarks,
+        challanNo,
+        challanDate,
+      });
     }
     const all = readLocalJobs().map((j) =>
-      j.id === id ? { ...j, jobStatus, billStatus, billNo, billDate, remarks } : j
+      j.id === id
+        ? { ...j, jobStatus, billStatus, billNo, billDate, remarks, challanNo, challanDate }
+        : j
     );
     writeLocalJobs(all);
   },

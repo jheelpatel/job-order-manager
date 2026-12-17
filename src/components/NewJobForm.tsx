@@ -7,11 +7,22 @@ import {
   DEFAULT_PROCESSES,
   formatCurrency,
   formatDisplayDate,
+  isFreightProcess,
   isLaminationProcess,
   JOB_SIZE_LINKED_INDICES,
   LAMINATION_INDEX,
   normalizeProcessKey,
+  orderProcessesFreightLast,
 } from "../lib/calc";
+
+const STANDARD_PROCESS_NAMES = new Set(
+  DEFAULT_PROCESSES.map((d) => d.processName.toLowerCase())
+);
+
+function isStandardProcess(p: JobProcess, idx: number): boolean {
+  if (idx === LAMINATION_INDEX) return true;
+  return STANDARD_PROCESS_NAMES.has(p.processName.trim().toLowerCase());
+}
 import { DimInput } from "./DimInput";
 
 export type FormMode = "new" | "backfill";
@@ -52,6 +63,7 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     spColor: "",
     materialName: "",
     gsm: 0,
+    gsmUnit: "GSM",
     paperRate: 0,
     prevPaperRate: "",
     paperSupplier: "",
@@ -60,13 +72,15 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     printQty: 0,
     ups: 0,
     finalCnt: null,
-    materialSizeLw: "605 x 745",
+    materialSizeLw: "",
     jobSizeLw: "",
     corrugationSize: "",
     corrugationGsm: "",
     reelDecal: "",
     remarks: "",
     jobStatus: isBackfill ? "Completed" : "In Progress",
+    challanNo: "",
+    challanDate: "",
     billStatus: isBackfill ? "Billed" : "Bill Pending",
     billNo: "",
     billDate: "",
@@ -93,28 +107,32 @@ function findBestLaminationProcess(processes: JobProcess[]): JobProcess | undefi
 
 function hydrateJobForEdit(src: JobOrder): JobOrder {
   const lamMatch = findBestLaminationProcess(src.processes);
+  const combined = [
+    ...DEFAULT_PROCESSES.map((def, idx) => {
+      if (idx === LAMINATION_INDEX) {
+        if (!lamMatch) {
+          return { ...def, processName: "No Lamination", amount: 0 };
+        }
+        return { ...lamMatch, amount: calcProcessAmount(lamMatch) };
+      }
+      const match = src.processes.find((p) => p.processName === def.processName);
+      if (!match) return { ...def };
+      return { ...match, amount: calcProcessAmount(match) };
+    }),
+    ...src.processes
+      .filter(
+        (p) =>
+          !isLaminationProcess(p.processName) &&
+          !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
+      )
+      .map((custom) => ({ ...custom, amount: calcProcessAmount(custom) })),
+  ];
   return {
     ...src,
-    processes: [
-      ...DEFAULT_PROCESSES.map((def, idx) => {
-        if (idx === LAMINATION_INDEX) {
-          if (!lamMatch) {
-            return { ...def, processName: "No Lamination", amount: 0 };
-          }
-          return { ...lamMatch, amount: calcProcessAmount(lamMatch) };
-        }
-        const match = src.processes.find((p) => p.processName === def.processName);
-        if (!match) return { ...def };
-        return { ...match, amount: calcProcessAmount(match) };
-      }),
-      ...src.processes
-        .filter(
-          (p) =>
-            !isLaminationProcess(p.processName) &&
-            !DEFAULT_PROCESSES.some((d) => d.processName === p.processName)
-        )
-        .map((custom) => ({ ...custom, amount: calcProcessAmount(custom) })),
-    ],
+    gsmUnit: src.gsmUnit === "KG" ? "KG" : "GSM",
+    challanNo: src.challanNo || "",
+    challanDate: src.challanDate || "",
+    processes: orderProcessesFreightLast(combined),
   };
 }
 
@@ -142,6 +160,7 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
     spColor: src.spColor,
     materialName: src.materialName,
     gsm: src.gsm,
+    gsmUnit: src.gsmUnit === "KG" ? "KG" : "GSM",
     paperRate: src.paperRate,
     prevPaperRate: src.paperRate ? `${src.paperRate.toFixed(2)} (${shortDate})` : src.prevPaperRate,
     paperSupplier: src.paperSupplier,
@@ -149,13 +168,13 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
     part: src.part,
     printQty: base.printQty || src.printQty,
     ups: src.ups,
-    materialSizeLw: src.materialSizeLw || "605 x 745",
+    materialSizeLw: src.materialSizeLw || "",
     jobSizeLw: src.jobSizeLw,
     corrugationSize: src.corrugationSize,
     corrugationGsm: src.corrugationGsm,
     supplyRate: src.supplyRate,
     prevSupplyRate: src.supplyRate ? `${src.supplyRate.toFixed(2)} (${shortDate})` : src.prevSupplyRate,
-    processes: [
+    processes: orderProcessesFreightLast([
       ...DEFAULT_PROCESSES.map((def, idx) => {
         if (idx === LAMINATION_INDEX) {
           if (!lamMatch) return { ...def, processName: "No Lamination", amount: 0 };
@@ -192,7 +211,7 @@ function applyPreviousOrder(base: JobOrder, src: JobOrder): JobOrder {
           p.amount = calcProcessAmount(p);
           return p;
         }),
-    ],
+    ]),
   };
 }
 
@@ -216,8 +235,12 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
     f.printQty > 0 ||
     f.ups > 0 ||
     (f.finalCnt != null && f.finalCnt > 0) ||
-    (f.materialSizeLw.trim() && f.materialSizeLw.trim() !== "605 x 745") ||
+    f.materialSizeLw.trim() ||
     f.jobSizeLw.trim() ||
+    f.corrugationSize.trim() ||
+    f.corrugationGsm.trim() ||
+    (f.challanNo || "").trim() ||
+    (f.challanDate || "").trim() ||
     f.billNo.trim() ||
     f.supplyRate > 0 ||
     f.remarks.trim() ||
@@ -228,7 +251,7 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
   }
   return f.processes.some(
     (p, idx) =>
-      (idx >= DEFAULT_PROCESSES.length && p.processName.trim() !== "") ||
+      (!isStandardProcess(p, idx) && p.processName.trim() !== "") ||
       p.supplier.trim() !== "" ||
       (p.qty != null && p.qty > 0) ||
       (p.rate != null && p.rate > 0)
@@ -426,22 +449,29 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
 
   function addCustomProcess() {
     setDirty(true);
-    setForm((prev) => ({
-      ...prev,
-      processes: [
-        ...prev.processes,
-        {
-          processName: "",
-          supplier: "",
-          sizeLw: prev.jobSizeLw || "",
-          calcMode: "unit",
-          qty: null,
-          rate: null,
-          amount: 0,
-          prevRate: "",
-        },
-      ],
-    }));
+    setForm((prev) => {
+      const newProc: JobProcess = {
+        processName: "",
+        supplier: "",
+        sizeLw: prev.jobSizeLw || "",
+        calcMode: "unit",
+        qty: null,
+        rate: null,
+        amount: 0,
+        prevRate: "",
+      };
+      const nextProcesses = [...prev.processes];
+      const freightIdx = nextProcesses.findIndex((p) => isFreightProcess(p.processName));
+      if (freightIdx >= 0) {
+        nextProcesses.splice(freightIdx, 0, newProc);
+      } else {
+        nextProcesses.push(newProc);
+      }
+      return {
+        ...prev,
+        processes: nextProcesses,
+      };
+    });
   }
 
   function removeProcess(idx: number) {
@@ -482,7 +512,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           processes: form.processes.filter(
             (p, i) =>
               p.processName !== "No Lamination" &&
-              (i < DEFAULT_PROCESSES.length || p.processName.trim() !== "")
+              (isStandardProcess(p, i) || p.processName.trim() !== "")
           ),
         };
 
@@ -539,7 +569,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         processes: form.processes.filter(
           (p, i) =>
             p.processName !== "No Lamination" &&
-            (i < DEFAULT_PROCESSES.length || p.processName.trim() !== "")
+            (isStandardProcess(p, i) || p.processName.trim() !== "")
         ),
       };
       if (isEditing) {
@@ -675,19 +705,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">
-              Serial No. * <span className="text-[10px] text-indigo-600">(Unique)</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={form.serialNo}
-              onChange={(e) => setField("serialNo", e.target.value)}
-              placeholder="e.g. 6080"
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono font-semibold tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">
               Job No. * <span className="text-[10px] text-slate-400">(Reusable)</span>
             </label>
             <input
@@ -720,28 +737,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Date *</label>
-            <input
-              type="date"
-              required
-              value={form.orderDate}
-              onChange={(e) => setField("orderDate", e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Req. Qty *</label>
-            <input
-              type="number"
-              required
-              value={form.reqQty || ""}
-              onChange={(e) => setField("reqQty", Number(e.target.value) || 0)}
-              placeholder="20000"
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Rate (₹)</label>
+            <label className="block text-xs text-slate-500 mb-1">Manufacturing Rate (₹)</label>
             <input
               type="number"
               step="0.01"
@@ -755,6 +751,40 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 Prev: {form.prevOrderRate}
               </div>
             )}
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">Req. Qty *</label>
+            <input
+              type="number"
+              required
+              value={form.reqQty || ""}
+              onChange={(e) => setField("reqQty", Number(e.target.value) || 0)}
+              placeholder="20000"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">Date *</label>
+            <input
+              type="date"
+              required
+              value={form.orderDate}
+              onChange={(e) => setField("orderDate", e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              Serial No. * <span className="text-[10px] text-indigo-600">(Unique)</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={form.serialNo}
+              onChange={(e) => setField("serialNo", e.target.value)}
+              placeholder="e.g. 6080"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono font-semibold tabular-nums"
+            />
           </div>
         </div>
       </div>
@@ -840,11 +870,38 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
 
         <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">KG / GSM</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs text-slate-500">Weight</label>
+              <div className="inline-flex rounded border border-slate-300 bg-slate-100 p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setField("gsmUnit", "GSM")}
+                  className={`px-1.5 py-0.2 rounded font-semibold transition cursor-pointer ${
+                    (form.gsmUnit || "GSM") === "GSM"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  GSM
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setField("gsmUnit", "KG")}
+                  className={`px-1.5 py-0.2 rounded font-semibold transition cursor-pointer ${
+                    form.gsmUnit === "KG"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  KG
+                </button>
+              </div>
+            </div>
             <input
               type="number"
               value={form.gsm || ""}
               onChange={(e) => setField("gsm", Number(e.target.value) || 0)}
+              placeholder={form.gsmUnit === "KG" ? "KG" : "GSM"}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
             />
           </div>
@@ -917,9 +974,12 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        {/* Sizes & Corrugation Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Material Size (L × W)</label>
+            <label className="block text-xs text-slate-500 mb-1">
+              Material Size (L × W) <span className="text-[10px] text-slate-400">(syncs to Stock Ledger)</span>
+            </label>
             <DimInput
               value={form.materialSizeLw}
               onChange={(v) => setField("materialSizeLw", v)}
@@ -933,70 +993,146 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Job Status</label>
-            <select
-              value={form.jobStatus}
-              onChange={(e) => setField("jobStatus", e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-            >
-              <option value="In Progress">In Progress</option>
-              <option value="Pending">Pending</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Bill Status / No.</label>
-            <div className="flex gap-1">
-              <select
-                value={form.billStatus}
-                onChange={(e) => setField("billStatus", e.target.value)}
-                className="w-1/2 px-1.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-              >
-                <option value="Bill Pending">Pending</option>
-                <option value="Billed">Billed</option>
-              </select>
-              <input
-                type="text"
-                value={form.billNo}
-                onChange={(e) => setField("billNo", e.target.value)}
-                placeholder="Bill #"
-                className="w-1/2 px-2 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Supply Rate (₹)</label>
-            <input
-              type="number"
-              step="0.01"
-              value={form.supplyRate || ""}
-              onChange={(e) => setField("supplyRate", Number(e.target.value) || 0)}
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
+            <label className="block text-xs text-slate-500 mb-1">Corrugation Size (L × W)</label>
+            <DimInput
+              value={form.corrugationSize}
+              onChange={(v) => setField("corrugationSize", v)}
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Prev. Supply Rate</label>
+            <label className="block text-xs text-slate-500 mb-1">Corrugation GSM</label>
             <input
               type="text"
-              value={form.prevSupplyRate}
-              onChange={(e) => setField("prevSupplyRate", e.target.value)}
-              placeholder="5.70 (10/08/26)"
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600"
+              value={form.corrugationGsm}
+              onChange={(e) => setField("corrugationGsm", e.target.value)}
+              placeholder="e.g. 150"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
             />
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs text-slate-500 mb-1">
-            Remarks / Notes <span className="text-slate-400">(remains editable even after billing)</span>
-          </label>
-          <textarea
-            rows={2}
-            value={form.remarks}
-            onChange={(e) => setField("remarks", e.target.value)}
-            placeholder="Special printing instructions, delivery notes, or billing remarks..."
-            className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs resize-y"
-          />
+        {/* Separate Challan & Dispatch vs. Billing Details */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              Challan &amp; Dispatch
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Challan No.</label>
+                <input
+                  type="text"
+                  value={form.challanNo || ""}
+                  onChange={(e) => setField("challanNo", e.target.value)}
+                  placeholder="e.g. CH-412"
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Challan Date</label>
+                <input
+                  type="date"
+                  value={form.challanDate || ""}
+                  onChange={(e) => setField("challanDate", e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Job Status</label>
+                <select
+                  value={form.jobStatus}
+                  onChange={(e) => setField("jobStatus", e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                >
+                  <option value="In Progress">In Progress</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Final Supply</label>
+                <input
+                  type="number"
+                  value={form.finalSupply ?? ""}
+                  onChange={(e) => setField("finalSupply", e.target.value === "" ? null : Number(e.target.value))}
+                  placeholder="0"
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Supply Rate (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={form.supplyRate || ""}
+                  onChange={(e) => setField("supplyRate", Number(e.target.value) || 0)}
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Prev. Supply Rate</label>
+                <input
+                  type="text"
+                  value={form.prevSupplyRate}
+                  onChange={(e) => setField("prevSupplyRate", e.target.value)}
+                  placeholder="5.70 (10/08/26)"
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs text-slate-600"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-amber-50/40 border border-amber-200/80 space-y-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+              Billing Details
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Bill Status</label>
+                <select
+                  value={form.billStatus}
+                  onChange={(e) => setField("billStatus", e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                >
+                  <option value="Bill Pending">Bill Pending</option>
+                  <option value="Billed">Billed</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Bill No.</label>
+                <input
+                  type="text"
+                  value={form.billNo}
+                  onChange={(e) => setField("billNo", e.target.value)}
+                  placeholder="e.g. INV-904"
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Bill Date</label>
+                <input
+                  type="date"
+                  value={form.billDate || ""}
+                  onChange={(e) => setField("billDate", e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">
+                Remarks / Notes <span className="text-slate-400">(editable even after billing)</span>
+              </label>
+              <textarea
+                rows={2}
+                value={form.remarks}
+                onChange={(e) => setField("remarks", e.target.value)}
+                placeholder="Special printing instructions, delivery notes, or billing remarks..."
+                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs resize-y"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1037,7 +1173,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             </thead>
             <tbody className="divide-y divide-slate-100">
               {form.processes.map((p, idx) => {
-                const isCustom = idx >= DEFAULT_PROCESSES.length;
+                const isCustom = !isStandardProcess(p, idx);
                 const isLamRow = idx === LAMINATION_INDEX;
                 const isLamDisabled = isLamRow && p.processName === "No Lamination";
                 const lamFinish: "Matt" | "Gloss" = p.processName.toLowerCase().includes("gloss") ? "Gloss" : "Matt";
@@ -1280,7 +1416,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 <th className="py-2 px-3 font-semibold w-32 text-right">SHEETS</th>
                 <th className="py-2 px-3 font-semibold">MATERIAL / TYPE</th>
                 <th className="py-2 px-3 font-semibold w-28">SIZE</th>
-                <th className="py-2 px-3 font-semibold w-24 text-right">GSM/KG</th>
+                <th className="py-2 px-3 font-semibold w-24 text-right">{form.gsmUnit || "GSM"}</th>
                 <th className="py-2 px-4 font-semibold w-40">DATE</th>
               </tr>
             </thead>
@@ -1292,7 +1428,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 </td>
                 <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
                 <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
-                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">
+                  {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
+                </td>
                 <td className="py-2 px-4 text-[11px] text-slate-400">Auto from ledger</td>
               </tr>
               <tr>
@@ -1309,7 +1447,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 </td>
                 <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
                 <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
-                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">
+                  {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
+                </td>
                 <td className="py-1.5 px-4">
                   <input
                     type="date"
@@ -1326,7 +1466,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 </td>
                 <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
                 <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
-                <td className="py-2 px-3 text-right tabular-nums text-slate-600">{form.gsm || "—"}</td>
+                <td className="py-2 px-3 text-right tabular-nums text-slate-600">
+                  {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
+                </td>
                 <td className="py-1.5 px-4">
                   <input
                     type="date"
@@ -1343,7 +1485,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 </td>
                 <td className="py-2.5 px-3 text-slate-700">{form.materialName || "—"}</td>
                 <td className="py-2.5 px-3 font-mono text-slate-700">{form.materialSizeLw || "—"}</td>
-                <td className="py-2.5 px-3 text-right tabular-nums text-slate-700">{form.gsm || "—"}</td>
+                <td className="py-2.5 px-3 text-right tabular-nums text-slate-700">
+                  {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
+                </td>
                 <td className="py-2.5 px-4 text-[11px]">
                   {liveOpeningStock + (form.stockInward || 0) - (form.sheets || 0) < 0 ? (
                     <span className="text-rose-600">Shortage</span>

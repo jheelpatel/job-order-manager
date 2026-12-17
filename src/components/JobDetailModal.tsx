@@ -15,13 +15,17 @@ interface Props {
     billStatus: string,
     billNo: string,
     billDate: string,
-    remarks: string
+    remarks: string,
+    challanNo: string,
+    challanDate: string
   ) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
 export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdateStatus, onDelete }: Props) {
   const [jobStatus, setJobStatus] = useState(job.jobStatus);
+  const [challanNo, setChallanNo] = useState(job.challanNo || "");
+  const [challanDate, setChallanDate] = useState(job.challanDate || "");
   const [billStatus, setBillStatus] = useState(job.billStatus);
   const [billNo, setBillNo] = useState(job.billNo);
   const [billDate, setBillDate] = useState(job.billDate || "");
@@ -35,7 +39,7 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
     if (!job.id) return;
     setSaving(true);
     try {
-      await onUpdateStatus(job.id, jobStatus, billStatus, billNo, billDate, remarks);
+      await onUpdateStatus(job.id, jobStatus, billStatus, billNo, billDate, remarks, challanNo, challanDate);
     } finally {
       setSaving(false);
     }
@@ -52,7 +56,7 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
             <p className="text-xs text-slate-500">
               {job.partyName} • Date: {formatDisplayDate(job.orderDate)} • Serial #{job.serialNo || "—"} • Pro Code: {job.proCode || "—"}
               {job.batchNo ? ` • Batch: ${job.batchNo}` : ""}
-              {job.orderRate ? ` • Rate: ₹${Number(job.orderRate).toFixed(2)}` : ""}
+              {job.orderRate ? ` • Mfg. Rate: ₹${Number(job.orderRate).toFixed(2)}` : ""}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -84,71 +88,99 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
         </div>
 
         <div className="p-6 space-y-5 text-xs">
-          {/* Quick Status & Always-Editable Remarks Bar */}
+          {/* Quick Status, Challan, Billing & Always-Editable Remarks Bar */}
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Challan & Job Status */}
+              <div className="flex flex-wrap items-end gap-2.5 bg-white p-3 rounded-lg border border-slate-200">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Job Status</label>
+                  <select
+                    value={jobStatus}
+                    onChange={(e) => setJobStatus(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="In Progress">In Progress</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                <div className="flex-1 min-w-[110px]">
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Challan No.</label>
+                  <input
+                    type="text"
+                    value={challanNo}
+                    onChange={(e) => setChallanNo(e.target.value)}
+                    placeholder="e.g. CH-412"
+                    className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Challan Date</label>
+                  <input
+                    type="date"
+                    value={challanDate}
+                    onChange={(e) => setChallanDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Billing Details */}
+              <div className="flex flex-wrap items-end gap-2.5 bg-amber-50/40 p-3 rounded-lg border border-amber-200/80">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Status</label>
+                  <select
+                    value={billStatus}
+                    onChange={(e) => setBillStatus(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="Bill Pending">Bill Pending</option>
+                    <option value="Billed">Billed</option>
+                  </select>
+                </div>
+                <div className="flex-1 min-w-[110px]">
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill No.</label>
+                  <input
+                    type="text"
+                    value={billNo}
+                    onChange={(e) => setBillNo(e.target.value)}
+                    placeholder="e.g. INV-2026-901"
+                    className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Date</label>
+                  <input
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Job Status</label>
-                <select
-                  value={jobStatus}
-                  onChange={(e) => setJobStatus(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                >
-                  <option value="In Progress">In Progress</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Status</label>
-                <select
-                  value={billStatus}
-                  onChange={(e) => setBillStatus(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                >
-                  <option value="Bill Pending">Bill Pending</option>
-                  <option value="Billed">Billed</option>
-                </select>
-              </div>
-              <div className="flex-1 min-w-[140px]">
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill No.</label>
-                <input
-                  type="text"
-                  value={billNo}
-                  onChange={(e) => setBillNo(e.target.value)}
-                  placeholder="e.g. INV-2026-901"
-                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Bill Date</label>
-                <input
-                  type="date"
-                  value={billDate}
-                  onChange={(e) => setBillDate(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+              <div className="flex-1 min-w-[240px]">
+                <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  Remarks / Notes <span className="text-slate-400 font-normal">(always editable, even after billed)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Add delivery notes, client instructions, payment follow-ups..."
+                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs resize-y"
                 />
               </div>
               <button
                 onClick={handleSaveStatus}
                 disabled={saving}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Save Status & Notes"}
               </button>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Remarks / Notes <span className="text-slate-400 font-normal">(always editable, even after billed)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Add delivery notes, client instructions, payment follow-ups..."
-                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs resize-y"
-              />
             </div>
           </div>
 
@@ -159,8 +191,10 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
               <div className="font-semibold tabular-nums">{Number(job.reqQty).toLocaleString("en-IN")}</div>
             </div>
             <div>
-              <div className="text-slate-500">Material &amp; GSM</div>
-              <div className="font-semibold">{job.materialName} ({job.gsm} GSM)</div>
+              <div className="text-slate-500">Material &amp; {job.gsmUnit || "GSM"}</div>
+              <div className="font-semibold">
+                {job.materialName} ({job.gsm} {job.gsmUnit || "GSM"})
+              </div>
             </div>
             <div>
               <div className="text-slate-500">Paper Rate / Supplier</div>
@@ -180,6 +214,14 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
               <div className="text-slate-500">Job Size</div>
               <div className="font-semibold font-mono">{job.jobSizeLw || "—"}</div>
             </div>
+            {(job.corrugationSize || job.corrugationGsm) && (
+              <div>
+                <div className="text-slate-500">Corrugation (L × W &amp; GSM)</div>
+                <div className="font-semibold font-mono">
+                  {job.corrugationSize || "—"} {job.corrugationGsm ? `• ${job.corrugationGsm} GSM` : ""}
+                </div>
+              </div>
+            )}
             <div>
               <div className="text-slate-500">Color</div>
               <div className="font-semibold">{job.colorSpec} {job.spColor ? `• ${job.spColor}` : ""}</div>

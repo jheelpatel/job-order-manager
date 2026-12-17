@@ -130,13 +130,17 @@ export default function App() {
     billStatus: string,
     billNo: string,
     billDate: string,
-    remarks: string
+    remarks: string,
+    challanNo: string,
+    challanDate: string
   ) {
-    await api.updateJobStatus(id, jobStatus, billStatus, billNo, billDate, remarks);
+    await api.updateJobStatus(id, jobStatus, billStatus, billNo, billDate, remarks, challanNo, challanDate);
     await refreshData();
     setRefreshTick((t) => t + 1);
     setSelectedJob((prev) =>
-      prev && prev.id === id ? { ...prev, jobStatus, billStatus, billNo, billDate, remarks } : prev
+      prev && prev.id === id
+        ? { ...prev, jobStatus, billStatus, billNo, billDate, remarks, challanNo, challanDate }
+        : prev
     );
     showToast("Saved status & remarks");
   }

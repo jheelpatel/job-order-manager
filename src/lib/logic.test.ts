@@ -6,6 +6,7 @@ import {
   DEFAULT_PROCESSES,
   formatDisplayDate,
   JOB_SIZE_LINKED_INDICES,
+  orderProcessesFreightLast,
 } from "./calc.ts";
 import { buildFormSuggestions } from "./api.ts";
 import type { JobOrder, StockEntry } from "../types.ts";
@@ -143,4 +144,16 @@ test("Dimensions canonicalize uniformly and dates format as dd/mm/yyyy", () => {
   assert.equal(canonicalizeSizeStr("  22  x   28 "), "22 x 28");
   assert.equal(formatDisplayDate("2026-11-25"), "25/11/2026");
   assert.equal(formatDisplayDate("2026-04-01"), "01/04/2026");
+});
+
+test("orderProcessesFreightLast always keeps Freight as the final row", () => {
+  const ordered = orderProcessesFreightLast([
+    { processName: "CTP Plate", supplier: "", sizeLw: "605 x 745", calcMode: "unit", qty: null, rate: null, amount: 0, prevRate: "" },
+    { processName: "Freight", supplier: "Maruti", sizeLw: "", calcMode: "fixed", qty: null, rate: 850, amount: 850, prevRate: "" },
+    { processName: "Spot UV", supplier: "Shreeji", sizeLw: "14 x 22", calcMode: "unit", qty: 1000, rate: 0.25, amount: 250, prevRate: "" },
+  ]);
+  assert.deepEqual(
+    ordered.map((p) => p.processName),
+    ["CTP Plate", "Spot UV", "Freight"]
+  );
 });

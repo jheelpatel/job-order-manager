@@ -47,10 +47,22 @@ fn update_job_status(
     bill_no: String,
     bill_date: String,
     remarks: String,
+    challan_no: Option<String>,
+    challan_date: Option<String>,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    db::update_job_status(&conn, id, &job_status, &bill_status, &bill_no, &bill_date, &remarks)
-        .map_err(|e| e.to_string())
+    db::update_job_status(
+        &conn,
+        id,
+        &job_status,
+        &bill_status,
+        &bill_no,
+        &bill_date,
+        &remarks,
+        challan_no.as_deref().unwrap_or(""),
+        challan_date.as_deref().unwrap_or(""),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

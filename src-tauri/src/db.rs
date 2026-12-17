@@ -17,6 +17,10 @@ pub struct JobProcess {
     pub prev_rate: String,
 }
 
+fn default_gsm_unit() -> String {
+    "GSM".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobOrder {
@@ -39,6 +43,8 @@ pub struct JobOrder {
     pub sp_color: String,
     pub material_name: String,
     pub gsm: i64,
+    #[serde(default = "default_gsm_unit")]
+    pub gsm_unit: String,
     pub paper_rate: f64,
     pub prev_paper_rate: String,
     pub paper_supplier: String,
@@ -55,6 +61,10 @@ pub struct JobOrder {
     pub reel_decal: String,
     pub remarks: String,
     pub job_status: String,
+    #[serde(default)]
+    pub challan_no: String,
+    #[serde(default)]
+    pub challan_date: String,
     pub bill_status: String,
     pub bill_no: String,
     pub bill_date: String,
@@ -190,6 +200,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             sp_color TEXT DEFAULT '',
             material_name TEXT DEFAULT '',
             gsm INTEGER DEFAULT 0,
+            gsm_unit TEXT DEFAULT 'GSM',
             paper_rate REAL DEFAULT 0,
             prev_paper_rate TEXT DEFAULT '',
             paper_supplier TEXT DEFAULT '',
@@ -206,6 +217,8 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             reel_decal TEXT DEFAULT '',
             remarks TEXT DEFAULT '',
             job_status TEXT NOT NULL DEFAULT 'In Progress',
+            challan_no TEXT DEFAULT '',
+            challan_date TEXT DEFAULT '',
             bill_status TEXT NOT NULL DEFAULT 'Bill Pending',
             bill_no TEXT DEFAULT '',
             bill_date TEXT DEFAULT '',
@@ -269,6 +282,9 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
         "ALTER TABLE job_orders ADD COLUMN order_rate REAL DEFAULT 0",
         "ALTER TABLE job_orders ADD COLUMN prev_order_rate TEXT DEFAULT ''",
         "ALTER TABLE job_orders ADD COLUMN final_cnt INTEGER",
+        "ALTER TABLE job_orders ADD COLUMN gsm_unit TEXT DEFAULT 'GSM'",
+        "ALTER TABLE job_orders ADD COLUMN challan_no TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN challan_date TEXT DEFAULT ''",
     ] {
         let _ = conn.execute(alter, []);
     }
@@ -324,7 +340,8 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             reel_decal, remarks, job_status, bill_status, bill_no, bill_date,
             final_supply, supply_rate, prev_supply_rate,
             stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date,
-            batch_no, order_rate, prev_order_rate, final_cnt
+            batch_no, order_rate, prev_order_rate, final_cnt,
+            gsm_unit, challan_no, challan_date
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11, ?12, ?13,
@@ -333,7 +350,8 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             ?24, ?25, ?26, ?27, ?28, ?29,
             ?30, ?31, ?32,
             ?33, ?34, ?35, ?36, ?37,
-            ?38, ?39, ?40, ?41
+            ?38, ?39, ?40, ?41,
+            ?42, ?43, ?44
         )",
         params![
             job.job_no.trim(),
@@ -377,6 +395,9 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             job.order_rate,
             job.prev_order_rate,
             job.final_cnt,
+            if job.gsm_unit.trim().eq_ignore_ascii_case("KG") { "KG" } else { "GSM" },
+            job.challan_no.trim(),
+            job.challan_date,
         ],
     )?;
 
@@ -523,7 +544,10 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                 COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
                 COALESCE(j.stock_issued_date, ''),
                 COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
-                j.final_cnt
+                j.final_cnt,
+                COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
+                COALESCE(j.challan_no, ''),
+                COALESCE(j.challan_date, '')
              FROM job_orders j
              INNER JOIN clients c ON c.id = j.client_id
              WHERE j.id = ?1",
@@ -572,6 +596,9 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                     order_rate: r.get(39)?,
                     prev_order_rate: r.get(40)?,
                     final_cnt: r.get(41)?,
+                    gsm_unit: r.get(42)?,
+                    challan_no: r.get(43)?,
+                    challan_date: r.get(44)?,
                     processes: Vec::new(),
                 })
             },
@@ -610,7 +637,10 @@ pub fn list_jobs(
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
             COALESCE(j.stock_issued_date, ''),
             COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
-            j.final_cnt
+            j.final_cnt,
+            COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
+            COALESCE(j.challan_no, ''),
+            COALESCE(j.challan_date, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE (?1 = ''
@@ -668,6 +698,9 @@ pub fn list_jobs(
             order_rate: r.get(39)?,
             prev_order_rate: r.get(40)?,
             final_cnt: r.get(41)?,
+            gsm_unit: r.get(42)?,
+            challan_no: r.get(43)?,
+            challan_date: r.get(44)?,
             processes: Vec::new(),
         })
     })?;
@@ -707,12 +740,24 @@ pub fn update_job_status(
     bill_no: &str,
     bill_date: &str,
     remarks: &str,
+    challan_no: &str,
+    challan_date: &str,
 ) -> Result<()> {
     conn.execute(
         "UPDATE job_orders
-         SET job_status = ?1, bill_status = ?2, bill_no = ?3, bill_date = ?4, remarks = ?5
-         WHERE id = ?6",
-        params![job_status, bill_status, bill_no, bill_date, remarks, id],
+         SET job_status = ?1, bill_status = ?2, bill_no = ?3, bill_date = ?4, remarks = ?5,
+             challan_no = ?6, challan_date = ?7
+         WHERE id = ?8",
+        params![
+            job_status,
+            bill_status,
+            bill_no,
+            bill_date,
+            remarks,
+            challan_no,
+            challan_date,
+            id
+        ],
     )?;
     Ok(())
 }
@@ -736,8 +781,9 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             bill_date = ?29, final_supply = ?30, supply_rate = ?31, prev_supply_rate = ?32,
             stock_printing_place = ?33, stock_opening = ?34, stock_inward = ?35,
             stock_inward_date = ?36, stock_issued_date = ?37,
-            batch_no = ?38, order_rate = ?39, prev_order_rate = ?40, final_cnt = ?41
-         WHERE id = ?42",
+            batch_no = ?38, order_rate = ?39, prev_order_rate = ?40, final_cnt = ?41,
+            gsm_unit = ?42, challan_no = ?43, challan_date = ?44
+         WHERE id = ?45",
         params![
             job.job_no.trim(),
             job.serial_no.trim(),
@@ -780,6 +826,9 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             job.order_rate,
             job.prev_order_rate,
             job.final_cnt,
+            if job.gsm_unit.trim().eq_ignore_ascii_case("KG") { "KG" } else { "GSM" },
+            job.challan_no.trim(),
+            job.challan_date,
             job_id,
         ],
     )?;
@@ -913,7 +962,10 @@ pub fn list_jobs_by_fy(
             COALESCE(j.stock_inward, 0), COALESCE(j.stock_inward_date, ''),
             COALESCE(j.stock_issued_date, ''),
             COALESCE(j.batch_no, ''), COALESCE(j.order_rate, 0), COALESCE(j.prev_order_rate, ''),
-            j.final_cnt
+            j.final_cnt,
+            COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
+            COALESCE(j.challan_no, ''),
+            COALESCE(j.challan_date, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
@@ -967,6 +1019,9 @@ pub fn list_jobs_by_fy(
             order_rate: r.get(39)?,
             prev_order_rate: r.get(40)?,
             final_cnt: r.get(41)?,
+            gsm_unit: r.get(42)?,
+            challan_no: r.get(43)?,
+            challan_date: r.get(44)?,
             processes: Vec::new(),
         })
     })?;

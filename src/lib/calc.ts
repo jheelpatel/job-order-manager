@@ -94,3 +94,14 @@ export function canonicalizeSizeStr(dimStr: string): string {
   if (l && w) return `${l} x ${w}`;
   return (l || w || "").trim();
 }
+
+export function isFreightProcess(name: string): boolean {
+  return (name || "").trim().toLowerCase() === "freight";
+}
+
+/** Keeps Freight as the final row in the process ledger */
+export function orderProcessesFreightLast(processes: JobProcess[]): JobProcess[] {
+  const nonFreight = processes.filter((p) => !isFreightProcess(p.processName));
+  const freight = processes.filter((p) => isFreightProcess(p.processName));
+  return [...nonFreight, ...freight];
+}
