@@ -65,6 +65,8 @@ pub struct JobOrder {
     pub challan_no: String,
     #[serde(default)]
     pub challan_date: String,
+    #[serde(default)]
+    pub packets_json: String,
     pub bill_status: String,
     pub bill_no: String,
     pub bill_date: String,
@@ -219,6 +221,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
             job_status TEXT NOT NULL DEFAULT 'In Progress',
             challan_no TEXT DEFAULT '',
             challan_date TEXT DEFAULT '',
+            packets_json TEXT DEFAULT '',
             bill_status TEXT NOT NULL DEFAULT 'Bill Pending',
             bill_no TEXT DEFAULT '',
             bill_date TEXT DEFAULT '',
@@ -285,6 +288,7 @@ pub fn init_db(db_path: &Path) -> Result<Connection> {
         "ALTER TABLE job_orders ADD COLUMN gsm_unit TEXT DEFAULT 'GSM'",
         "ALTER TABLE job_orders ADD COLUMN challan_no TEXT DEFAULT ''",
         "ALTER TABLE job_orders ADD COLUMN challan_date TEXT DEFAULT ''",
+        "ALTER TABLE job_orders ADD COLUMN packets_json TEXT DEFAULT ''",
     ] {
         let _ = conn.execute(alter, []);
     }
@@ -341,7 +345,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             final_supply, supply_rate, prev_supply_rate,
             stock_printing_place, stock_opening, stock_inward, stock_inward_date, stock_issued_date,
             batch_no, order_rate, prev_order_rate, final_cnt,
-            gsm_unit, challan_no, challan_date
+            gsm_unit, challan_no, challan_date, packets_json
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7,
             ?8, ?9, ?10, ?11, ?12, ?13,
@@ -351,7 +355,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             ?30, ?31, ?32,
             ?33, ?34, ?35, ?36, ?37,
             ?38, ?39, ?40, ?41,
-            ?42, ?43, ?44
+            ?42, ?43, ?44, ?45
         )",
         params![
             job.job_no.trim(),
@@ -398,6 +402,7 @@ pub fn create_job(conn: &mut Connection, job: &JobOrder) -> Result<i64> {
             if job.gsm_unit.trim().eq_ignore_ascii_case("KG") { "KG" } else { "GSM" },
             job.challan_no.trim(),
             job.challan_date,
+            job.packets_json,
         ],
     )?;
 
@@ -547,7 +552,8 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                 j.final_cnt,
                 COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
                 COALESCE(j.challan_no, ''),
-                COALESCE(j.challan_date, '')
+                COALESCE(j.challan_date, ''),
+                COALESCE(j.packets_json, '')
              FROM job_orders j
              INNER JOIN clients c ON c.id = j.client_id
              WHERE j.id = ?1",
@@ -599,6 +605,7 @@ pub fn load_job_by_id(conn: &Connection, job_id: i64) -> Result<Option<JobOrder>
                     gsm_unit: r.get(42)?,
                     challan_no: r.get(43)?,
                     challan_date: r.get(44)?,
+                    packets_json: r.get(45)?,
                     processes: Vec::new(),
                 })
             },
@@ -640,7 +647,8 @@ pub fn list_jobs(
             j.final_cnt,
             COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
             COALESCE(j.challan_no, ''),
-            COALESCE(j.challan_date, '')
+            COALESCE(j.challan_date, ''),
+            COALESCE(j.packets_json, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE (?1 = ''
@@ -701,6 +709,7 @@ pub fn list_jobs(
             gsm_unit: r.get(42)?,
             challan_no: r.get(43)?,
             challan_date: r.get(44)?,
+            packets_json: r.get(45)?,
             processes: Vec::new(),
         })
     })?;
@@ -782,8 +791,8 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             stock_printing_place = ?33, stock_opening = ?34, stock_inward = ?35,
             stock_inward_date = ?36, stock_issued_date = ?37,
             batch_no = ?38, order_rate = ?39, prev_order_rate = ?40, final_cnt = ?41,
-            gsm_unit = ?42, challan_no = ?43, challan_date = ?44
-         WHERE id = ?45",
+            gsm_unit = ?42, challan_no = ?43, challan_date = ?44, packets_json = ?45
+         WHERE id = ?46",
         params![
             job.job_no.trim(),
             job.serial_no.trim(),
@@ -829,6 +838,7 @@ pub fn update_job(conn: &mut Connection, job: &JobOrder) -> Result<()> {
             if job.gsm_unit.trim().eq_ignore_ascii_case("KG") { "KG" } else { "GSM" },
             job.challan_no.trim(),
             job.challan_date,
+            job.packets_json,
             job_id,
         ],
     )?;
@@ -965,7 +975,8 @@ pub fn list_jobs_by_fy(
             j.final_cnt,
             COALESCE(NULLIF(j.gsm_unit, ''), 'GSM'),
             COALESCE(j.challan_no, ''),
-            COALESCE(j.challan_date, '')
+            COALESCE(j.challan_date, ''),
+            COALESCE(j.packets_json, '')
          FROM job_orders j
          INNER JOIN clients c ON c.id = j.client_id
          WHERE COALESCE(NULLIF(j.bill_date, ''), j.order_date) >= ?1
@@ -1022,6 +1033,7 @@ pub fn list_jobs_by_fy(
             gsm_unit: r.get(42)?,
             challan_no: r.get(43)?,
             challan_date: r.get(44)?,
+            packets_json: r.get(45)?,
             processes: Vec::new(),
         })
     })?;

@@ -1,12 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calcPacketsTotal,
   calcProcessAmount,
   canonicalizeSizeStr,
   DEFAULT_PROCESSES,
   formatDisplayDate,
   JOB_SIZE_LINKED_INDICES,
   orderProcessesFreightLast,
+  parsePackets,
+  serializePackets,
 } from "./calc.ts";
 import { buildFormSuggestions } from "./api.ts";
 import type { JobOrder, StockEntry } from "../types.ts";
@@ -156,4 +159,21 @@ test("orderProcessesFreightLast always keeps Freight as the final row", () => {
     ordered.map((p) => p.processName),
     ["CTP Plate", "Spot UV", "Freight"]
   );
+});
+
+test("Packets 2x3 breakdown parses, serializes, and calculates total with partial blanks", () => {
+  const json = serializePackets([
+    { pkg: "19", pc: "1000" },
+    { pkg: "1", pc: "900" },
+    { pkg: "", pc: "" },
+  ]);
+  const parsed = parsePackets(json);
+  assert.equal(parsed[0].pkg, "19");
+  assert.equal(parsed[0].pc, "1000");
+  assert.equal(parsed[1].pkg, "1");
+  assert.equal(parsed[1].pc, "900");
+  assert.equal(parsed[2].pkg, "");
+  assert.equal(parsed[2].pc, "");
+  assert.equal(calcPacketsTotal(parsed), 19900);
+  assert.equal(serializePackets([{ pkg: "", pc: "" }, { pkg: "", pc: "" }, { pkg: "", pc: "" }]), "");
 });

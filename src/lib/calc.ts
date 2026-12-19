@@ -105,3 +105,51 @@ export function orderProcessesFreightLast(processes: JobProcess[]): JobProcess[]
   const freight = processes.filter((p) => isFreightProcess(p.processName));
   return [...nonFreight, ...freight];
 }
+
+export interface PacketSlot {
+  pkg: string;
+  pc: string;
+}
+
+export function parsePackets(packetsJson?: string): [PacketSlot, PacketSlot, PacketSlot] {
+  const empty: [PacketSlot, PacketSlot, PacketSlot] = [
+    { pkg: "", pc: "" },
+    { pkg: "", pc: "" },
+    { pkg: "", pc: "" },
+  ];
+  if (!packetsJson || !packetsJson.trim()) return empty;
+  try {
+    const parsed = JSON.parse(packetsJson);
+    if (Array.isArray(parsed)) {
+      return [0, 1, 2].map((i) => ({
+        pkg: parsed[i]?.pkg != null ? String(parsed[i].pkg) : "",
+        pc: parsed[i]?.pc != null ? String(parsed[i].pc) : "",
+      })) as [PacketSlot, PacketSlot, PacketSlot];
+    }
+  } catch {
+    // ignore malformed json
+  }
+  return empty;
+}
+
+export function serializePackets(slots: PacketSlot[]): string {
+  const hasAny = slots.some((s) => s.pkg.trim() !== "" || s.pc.trim() !== "");
+  if (!hasAny) return "";
+  return JSON.stringify(
+    [0, 1, 2].map((i) => ({
+      pkg: slots[i]?.pkg?.trim() || "",
+      pc: slots[i]?.pc?.trim() || "",
+    }))
+  );
+}
+
+export function calcPacketsTotal(slots: PacketSlot[]): number {
+  return slots.reduce((sum, s) => {
+    const p = parseFloat(s.pkg);
+    const q = parseFloat(s.pc);
+    if (!Number.isNaN(p) && !Number.isNaN(q) && p > 0 && q > 0) {
+      return sum + p * q;
+    }
+    return sum;
+  }, 0);
+}

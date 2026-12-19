@@ -47,6 +47,7 @@ export interface JobOrder {
   jobStatus: string;
   challanNo?: string;
   challanDate?: string;
+  packetsJson?: string;
   billStatus: string;
   billNo: string;
   billDate: string;

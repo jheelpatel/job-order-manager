@@ -164,8 +164,19 @@ fn delete_stock_entry(state: State<'_, AppState>, id: i64) -> Result<(), String>
 }
 
 #[tauri::command]
-fn print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+fn print_window(window: tauri::WebviewWindow, title: Option<String>) -> Result<(), String> {
+    if let Some(t) = title.as_deref() {
+        let trimmed = t.trim();
+        if !trimmed.is_empty() {
+            let _ = window.set_title(trimmed);
+        }
+    }
     window.print().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
+    window.set_title(&title).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -208,7 +219,8 @@ pub fn run() {
             update_stock_entry,
             delete_stock_entry,
             get_form_suggestions,
-            print_window
+            print_window,
+            set_window_title
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

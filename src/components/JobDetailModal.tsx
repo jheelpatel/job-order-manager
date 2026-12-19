@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Printer, Copy, Trash2, X, Check, Pencil } from "lucide-react";
 import type { JobOrder } from "../types";
-import { formatCurrency, formatDisplayDate, jobProcessTotal } from "../lib/calc";
+import { calcPacketsTotal, formatCurrency, formatDisplayDate, jobProcessTotal, parsePackets } from "../lib/calc";
 
 interface Props {
   job: JobOrder;
@@ -233,6 +233,22 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
                 {job.prevSupplyRate && <span className="text-slate-400 font-normal">(Prev: {job.prevSupplyRate})</span>}
               </div>
             </div>
+            {(() => {
+              const slots = parsePackets(job.packetsJson);
+              const total = calcPacketsTotal(slots);
+              const parts = slots
+                .filter((s) => s.pkg && s.pc)
+                .map((s) => `${s.pkg}×${s.pc}`);
+              if (parts.length === 0) return null;
+              return (
+                <div className="col-span-2">
+                  <div className="text-slate-500">Packets</div>
+                  <div className="font-semibold font-mono">
+                    {parts.join(" + ")} = {total.toLocaleString("en-IN")}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Production Process Ledger */}

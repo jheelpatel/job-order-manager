@@ -594,11 +594,18 @@ export const api = {
     return buildFormSuggestions(readLocalJobs(), readLocalStock());
   },
 
-  async printWindow(): Promise<void> {
+  async printWindow(title?: string): Promise<void> {
     if (isTauriRuntime()) {
-      return invoke<void>("print_window");
+      return invoke<void>("print_window", { title: title || null });
     }
     window.print();
+  },
+
+  async setWindowTitle(title: string): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke<void>("set_window_title", { title });
+    }
+    document.title = title;
   },
 };
 

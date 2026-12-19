@@ -3,6 +3,7 @@ import { Sparkles, Save, RotateCcw, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import {
+  calcPacketsTotal,
   calcProcessAmount,
   DEFAULT_PROCESSES,
   formatCurrency,
@@ -13,6 +14,8 @@ import {
   LAMINATION_INDEX,
   normalizeProcessKey,
   orderProcessesFreightLast,
+  parsePackets,
+  serializePackets,
 } from "../lib/calc";
 
 const STANDARD_PROCESS_NAMES = new Set(
@@ -81,6 +84,7 @@ function buildEmptyJob(nextSerialNo: string, mode: FormMode): JobOrder {
     jobStatus: isBackfill ? "Completed" : "In Progress",
     challanNo: "",
     challanDate: "",
+    packetsJson: "",
     billStatus: isBackfill ? "Billed" : "Bill Pending",
     billNo: "",
     billDate: "",
@@ -132,6 +136,7 @@ function hydrateJobForEdit(src: JobOrder): JobOrder {
     gsmUnit: src.gsmUnit === "KG" ? "KG" : "GSM",
     challanNo: src.challanNo || "",
     challanDate: src.challanDate || "",
+    packetsJson: src.packetsJson || "",
     processes: orderProcessesFreightLast(combined),
   };
 }
@@ -241,6 +246,7 @@ function hasAnyFieldFilled(f: JobOrder): boolean {
     f.corrugationGsm.trim() ||
     (f.challanNo || "").trim() ||
     (f.challanDate || "").trim() ||
+    (f.packetsJson || "").trim() ||
     f.billNo.trim() ||
     f.supplyRate > 0 ||
     f.remarks.trim() ||
@@ -697,7 +703,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">
               Job No. * <span className="text-[10px] text-slate-400">(Reusable)</span>
@@ -756,6 +762,16 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               onChange={(e) => setField("reqQty", Number(e.target.value) || 0)}
               placeholder="20000"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">Month</label>
+            <input
+              type="text"
+              value={form.month}
+              onChange={(e) => setField("month", e.target.value)}
+              placeholder="MM/YYYY"
+              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
             />
           </div>
           <div>
@@ -1077,6 +1093,49 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 />
               </div>
             </div>
+
+            {/* Packets 2x3 Breakdown */}
+            {(() => {
+              const slots = parsePackets(form.packetsJson);
+              const pktTotal = calcPacketsTotal(slots);
+              const updateSlot = (slotIdx: number, partKey: "pkg" | "pc", value: string) => {
+                const next = slots.map((s, i) => (i === slotIdx ? { ...s, [partKey]: value } : s));
+                setField("packetsJson", serializePackets(next));
+              };
+              return (
+                <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-slate-500">Packets (pkg × pc)</label>
+                    <span className="text-xs font-bold font-mono text-indigo-700">
+                      Total: {pktTotal > 0 ? pktTotal.toLocaleString("en-IN") : "—"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {slots.map((slot, i) => (
+                      <div key={i} className="flex items-center gap-1 bg-white border border-slate-300 rounded-md px-1.5 py-1">
+                        <input
+                          type="number"
+                          min={0}
+                          value={slot.pkg}
+                          onChange={(e) => updateSlot(i, "pkg", e.target.value)}
+                          placeholder="pkg"
+                          className="w-full text-center font-mono text-xs outline-none tabular-nums"
+                        />
+                        <span className="text-[10px] text-slate-400">×</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={slot.pc}
+                          onChange={(e) => updateSlot(i, "pc", e.target.value)}
+                          placeholder="pc"
+                          className="w-full text-center font-mono text-xs outline-none tabular-nums"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="p-3 rounded-lg bg-amber-50/40 border border-amber-200/80 space-y-2.5">
