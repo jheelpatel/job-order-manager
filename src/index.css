@@ -39,8 +39,24 @@
 }
 
 .print-box {
-  border: 1.4px solid #1f2937;
+  border: 1px solid #1f2937;
   margin-bottom: 9px;
+}
+
+/* Strip redundant outer cell borders so .print-box draws a single uniform 1px outer frame */
+.print-box table tr > *:first-child {
+  border-left: none !important;
+}
+.print-box table tr > *:last-child {
+  border-right: none !important;
+}
+.print-box table thead tr:first-child > *,
+.print-box table tbody:first-child tr:first-child > * {
+  border-top: none !important;
+}
+.print-box table tfoot tr:last-child > *,
+.print-box table tbody:last-child tr:last-child > * {
+  border-bottom: none !important;
 }
 
 .print-label {
@@ -98,7 +114,7 @@
 
 .print-tbl-hdr {
   background: #f3f4f6;
-  border-bottom: 1.4px solid #1f2937;
+  border-bottom: 1px solid #1f2937;
   padding: 4px 8px;
   font-size: 9.5px;
   font-weight: 800;
@@ -107,21 +123,21 @@
 }
 
 .print-tbl-th {
-  border: 1px solid #374151;
+  border: 1px solid #1f2937;
   padding: 4.5px 6px;
   font-size: 9.5px;
   background: #fafafa;
 }
 
 .print-tbl-td {
-  border: 1px solid #374151;
+  border: 1px solid #1f2937;
   padding: 4.5px 6px;
   font-size: 10.5px;
   line-height: 1.25;
 }
 
 .print-tbl-foot {
-  border: 1px solid #374151;
+  border: 1px solid #1f2937;
   padding: 5px 6px;
   font-size: 10.5px;
   font-weight: 700;

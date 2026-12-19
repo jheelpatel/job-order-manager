@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import pkg from "../../package.json";
+import mastermindLogo from "../assets/mastermind-logo.png";
 import type { JobOrder } from "../types";
 import { api } from "../lib/api";
 import {
@@ -83,7 +84,7 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               </svg>
             </div>
 
-            {/* 1. Borderless Top Header (Red Serial No. right before JOB ORDER) */}
+            {/* 1. Borderless Top Header (Official Mastermind Logo + Red Serial No. right before JOB ORDER) */}
             <div
               style={{
                 display: "flex",
@@ -93,25 +94,11 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                 marginBottom: "10px",
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                <div style={{ fontSize: "21px", fontWeight: 800, letterSpacing: "0.06em", color: "#374151", lineHeight: 1 }}>
-                  MASTER<span style={{ color: "#111827" }}>MIND</span>
-                </div>
-                <div
-                  style={{
-                    borderLeft: "1.5px solid #9ca3af",
-                    paddingLeft: "9px",
-                    fontSize: "9.5px",
-                    fontWeight: 700,
-                    color: "#6b7280",
-                    lineHeight: 1.15,
-                  }}
-                >
-                  OFFSET
-                  <br />
-                  PRINTING
-                </div>
-              </div>
+              <img
+                src={mastermindLogo}
+                alt="Mastermind Offset Printing"
+                style={{ height: "30px", width: "auto", objectFit: "contain", display: "block" }}
+              />
               <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-meta-label" style={{ fontSize: "10px", fontWeight: 600, color: "#374151" }}>
@@ -147,15 +134,15 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               <table>
                 <tbody>
                   <tr>
-                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", width: "34%" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #1f2937", borderBottom: "1px solid #1f2937", width: "34%" }}>
                       <span className="print-meta-label">JOB NO.:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.jobNo}</span>
                     </td>
-                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", width: "33%" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #1f2937", borderBottom: "1px solid #1f2937", width: "33%" }}>
                       <span className="print-meta-label">MONTH:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.month}</span>
                     </td>
-                    <td className="print-meta-td" style={{ borderBottom: "1px solid #374151", width: "33%" }}>
+                    <td className="print-meta-td" style={{ borderBottom: "1px solid #1f2937", width: "33%" }}>
                       <span className="print-meta-label">DATE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {formatDisplayDate(job.orderDate)}
@@ -163,11 +150,11 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                     </td>
                   </tr>
                   <tr>
-                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #1f2937" }}>
                       <span className="print-meta-label">PRO. CODE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.proCode}</span>
                     </td>
-                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #1f2937" }}>
                       <span className="print-meta-label">RATE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {job.orderRate ? `₹${Number(job.orderRate).toFixed(2)}` : ""}
@@ -277,7 +264,7 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
 
               {/* Row 5: 3 Centered Size Boxes */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.35fr", gap: "8px" }}>
-                <div style={{ border: "1px solid #9ca3af", padding: "4px 6px" }}>
+                <div style={{ border: "1px solid #1f2937", padding: "4px 6px" }}>
                   <div className="print-label" style={{ fontSize: "8.5px", textAlign: "center", marginBottom: "2px" }}>
                     MATERIAL SIZE (L × W)
                   </div>
@@ -288,7 +275,7 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                   </div>
                 </div>
 
-                <div style={{ border: "1px solid #9ca3af", padding: "4px 6px" }}>
+                <div style={{ border: "1px solid #1f2937", padding: "4px 6px" }}>
                   <div className="print-label" style={{ fontSize: "8.5px", textAlign: "center", marginBottom: "2px" }}>
                     JOB SIZE (L × W)
                   </div>
@@ -299,7 +286,7 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                   </div>
                 </div>
 
-                <div style={{ border: "1px solid #9ca3af", padding: "4px 6px" }}>
+                <div style={{ border: "1px solid #1f2937", padding: "4px 6px" }}>
                   <div className="print-label" style={{ fontSize: "8.5px", textAlign: "center", marginBottom: "2px" }}>
                     CORRUGATION (L × W &amp; GSM)
                   </div>
@@ -481,9 +468,9 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                 </div>
               </div>
 
-              {/* Row 3: Packets 2 x 3 Breakdown */}
+              {/* Row 3: Shipment Details 2 x 3 Breakdown */}
               <div className="print-specs-row" style={{ display: "flex", alignItems: "baseline", gap: "6px", fontSize: "10px" }}>
-                <span className="print-label">PACKETS:</span>
+                <span className="print-label">SHIPMENT DETAILS:</span>
                 <div style={{ flex: 1, display: "flex", alignItems: "baseline", gap: "3px", flexWrap: "wrap" }}>
                   {packetSlots.map((slot, idx) => (
                     <span key={idx} style={{ display: "inline-flex", alignItems: "baseline", gap: "3px" }}>
@@ -582,13 +569,13 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
 
             {/* 8. Signatory Footer */}
             <div className="print-sign-footer">
-              <div style={{ borderTop: "1px solid #374151", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
+              <div style={{ borderTop: "1px solid #1f2937", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
                 PREPARED BY (JOB CLERK)
               </div>
-              <div style={{ borderTop: "1px solid #374151", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
+              <div style={{ borderTop: "1px solid #1f2937", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
                 PRODUCTION IN-CHARGE
               </div>
-              <div style={{ borderTop: "1px solid #374151", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
+              <div style={{ borderTop: "1px solid #1f2937", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
                 AUTHORIZED SIGNATORY
               </div>
             </div>

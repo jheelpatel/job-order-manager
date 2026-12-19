@@ -1105,7 +1105,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               return (
                 <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-slate-500">Packets (pkg × pc)</label>
+                    <label className="text-[11px] font-medium text-slate-500">Shipment Details (pkg × pc)</label>
                     <span className="text-xs font-bold font-mono text-indigo-700">
                       Total: {pktTotal > 0 ? pktTotal.toLocaleString("en-IN") : "—"}
                     </span>

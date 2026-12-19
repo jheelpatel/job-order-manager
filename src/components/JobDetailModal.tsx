@@ -243,7 +243,7 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
               if (parts.length === 0) return null;
               return (
                 <div className="col-span-2">
-                  <div className="text-slate-500">Packets</div>
+                  <div className="text-slate-500">Shipment Details</div>
                   <div className="font-semibold font-mono">
                     {parts.join(" + ")} = {total.toLocaleString("en-IN")}
                   </div>
