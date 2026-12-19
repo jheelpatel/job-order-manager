@@ -154,7 +154,7 @@
 
 @page {
   size: A4 portrait;
-  margin: 6mm 6mm 6mm 6mm;
+  margin: 8mm 7mm 8mm 7mm;
 }
 
 @media print {
@@ -195,7 +195,7 @@
 
   .print-sheet {
     border: none !important;
-    padding: 0 2mm 0 12mm !important;
+    padding: 2mm 2mm 0 12mm !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -206,54 +206,107 @@
     break-after: avoid !important;
   }
 
+  /* Spacious, balanced A4 print rhythm (fills ~88% of A4; fits +2 extra process rows on 1 page) */
   .print-box {
-    margin-bottom: 5px !important;
+    margin-bottom: 8px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
   .print-meta-td {
-    padding: 3.5px 8px !important;
+    padding: 5.5px 10px !important;
   }
 
   .print-specs-box {
-    padding: 6px 9px !important;
+    padding: 9px 11px !important;
   }
 
   .print-specs-row {
-    margin-bottom: 5px !important;
+    margin-bottom: 7.5px !important;
   }
 
   .print-tbl-hdr {
-    padding: 3px 7px !important;
+    padding: 4.5px 8px !important;
   }
 
   .print-tbl-th {
-    padding: 3px 5px !important;
-    font-size: 9px !important;
+    padding: 4.8px 6px !important;
+    font-size: 9.5px !important;
   }
 
   .print-tbl-td {
-    padding: 3px 5px !important;
-    font-size: 10px !important;
-    line-height: 1.2 !important;
+    padding: 4.8px 6px !important;
+    font-size: 10.5px !important;
+    line-height: 1.3 !important;
   }
 
   .print-tbl-foot {
-    padding: 3.5px 5px !important;
-    font-size: 10px !important;
+    padding: 5.5px 6px !important;
+    font-size: 10.5px !important;
   }
 
   .print-sign-footer {
-    margin-top: 34px !important;
+    margin-top: 54px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
+  /* Exact physical vertical center of A4 (297mm / 2 = 148.5mm minus 8mm top page margin) */
   .print-punch-mark {
     position: absolute !important;
     left: 2mm !important;
-    top: 50% !important;
+    top: 140.5mm !important;
     transform: translateY(-50%) !important;
+  }
+}
+
+/* Auto-compact ONLY when printer paper is shorter than A4 (e.g. macOS default US Letter 279.4mm) */
+@media print and (max-height: 285mm) {
+  .print-sheet {
+    padding: 0 2mm 0 12mm !important;
+  }
+
+  .print-box {
+    margin-bottom: 5.5px !important;
+  }
+
+  .print-meta-td {
+    padding: 3.8px 8px !important;
+  }
+
+  .print-specs-box {
+    padding: 6.5px 9px !important;
+  }
+
+  .print-specs-row {
+    margin-bottom: 5.5px !important;
+  }
+
+  .print-tbl-hdr {
+    padding: 3.2px 7px !important;
+  }
+
+  .print-tbl-th {
+    padding: 3.2px 5px !important;
+    font-size: 9px !important;
+  }
+
+  .print-tbl-td {
+    padding: 3.2px 5px !important;
+    font-size: 10px !important;
+    line-height: 1.22 !important;
+  }
+
+  .print-tbl-foot {
+    padding: 3.8px 5px !important;
+    font-size: 10px !important;
+  }
+
+  .print-sign-footer {
+    margin-top: 36px !important;
+  }
+
+  .print-punch-mark {
+    top: 131.5mm !important;
   }
 }
