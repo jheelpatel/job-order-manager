@@ -147,15 +147,15 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               <table>
                 <tbody>
                   <tr>
-                    <td style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", padding: "6px 10px", width: "34%" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", width: "34%" }}>
                       <span className="print-meta-label">JOB NO.:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.jobNo}</span>
                     </td>
-                    <td style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", padding: "6px 10px", width: "33%" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151", borderBottom: "1px solid #374151", width: "33%" }}>
                       <span className="print-meta-label">MONTH:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.month}</span>
                     </td>
-                    <td style={{ borderBottom: "1px solid #374151", padding: "6px 10px", width: "33%" }}>
+                    <td className="print-meta-td" style={{ borderBottom: "1px solid #374151", width: "33%" }}>
                       <span className="print-meta-label">DATE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {formatDisplayDate(job.orderDate)}
@@ -163,17 +163,17 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151" }}>
                       <span className="print-meta-label">PRO. CODE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>{job.proCode}</span>
                     </td>
-                    <td style={{ borderRight: "1px solid #374151", padding: "6px 10px" }}>
+                    <td className="print-meta-td" style={{ borderRight: "1px solid #374151" }}>
                       <span className="print-meta-label">RATE:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {job.orderRate ? `₹${Number(job.orderRate).toFixed(2)}` : ""}
                       </span>
                     </td>
-                    <td style={{ padding: "6px 10px" }}>
+                    <td className="print-meta-td">
                       <span className="print-meta-label">REQ. QTY.:</span>
                       <span style={{ fontWeight: 700, fontSize: "13px", marginLeft: "6px", color: "#111827" }}>
                         {Number(job.reqQty).toLocaleString("en-IN")}
@@ -185,28 +185,28 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
             </div>
 
             {/* 3. Client, Job & Material Specs Box */}
-            <div className="print-box" style={{ padding: "9px 11px", fontSize: "11px" }}>
+            <div className="print-box print-specs-box">
               {/* Row 1: Party Name & Job Name */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "8.5px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">PARTY NAME:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.partyName}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.partyName || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">JOB NAME:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.jobName}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.jobName || "\u00A0"}</div>
                 </div>
               </div>
 
               {/* Row 2: Color, Sp. Col., Wide Supplier */}
-              <div style={{ display: "grid", gridTemplateColumns: "0.72fr 0.78fr 1.5fr", gap: "8px", marginBottom: "8.5px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "0.72fr 0.78fr 1.5fr", gap: "8px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">COLOR:</span>
-                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{job.colorSpec}</div>
+                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{job.colorSpec || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">SP. COL.:</span>
-                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{job.spColor}</div>
+                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{job.spColor || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">SUPPLIER:</span>
@@ -214,63 +214,63 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                     className="print-val"
                     style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                   >
-                    {job.paperSupplier}
+                    {job.paperSupplier || "\u00A0"}
                   </div>
                 </div>
               </div>
 
               {/* Row 3: Material, GSM/KG, Rate, Prev */}
-              <div style={{ display: "grid", gridTemplateColumns: "1.6fr 0.65fr 0.65fr 1.1fr", gap: "8px", marginBottom: "8.5px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "1.6fr 0.65fr 0.65fr 1.1fr", gap: "8px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">MATERIAL:</span>
                   <div className="print-val" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {job.materialName}
+                    {job.materialName || "\u00A0"}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">{weightUnit}:</span>
                   <div className="print-val" style={{ flex: 1, textAlign: "center", whiteSpace: "nowrap" }}>
-                    {job.gsm ? `${job.gsm} ${weightUnit}` : ""}
+                    {job.gsm ? `${job.gsm} ${weightUnit}` : "\u00A0"}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">RATE:</span>
                   <div className="print-val" style={{ flex: 1, textAlign: "center" }}>
-                    {job.paperRate ? Number(job.paperRate).toFixed(2) : ""}
+                    {job.paperRate ? Number(job.paperRate).toFixed(2) : "\u00A0"}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">PREV.:</span>
-                  <div className="print-val" style={{ flex: 1, fontSize: "10.5px", color: "#4b5563" }}>{job.prevPaperRate}</div>
+                  <div className="print-val" style={{ flex: 1, fontSize: "10.5px", color: "#4b5563" }}>{job.prevPaperRate || "\u00A0"}</div>
                 </div>
               </div>
 
               {/* Row 4: Sheet, Part, Print Qty, Counter, UPS, Final Cnt */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 0.65fr 1fr 1fr 0.65fr 1fr", gap: "8px", marginBottom: "9px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "1fr 0.65fr 1fr 1fr 0.65fr 1fr", gap: "8px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">SHEET:</span>
-                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.sheets || ""}</div>
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.sheets || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">PART:</span>
-                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.part || ""}</div>
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.part || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">PRINT QTY:</span>
-                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.printQty || ""}</div>
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.printQty || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">COUNTER:</span>
-                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.printQty || ""}</div>
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.printQty || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">UPS:</span>
-                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.ups || ""}</div>
+                  <div className="print-val" style={{ flex: 1, textAlign: "center" }}>{job.ups || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "4px" }}>
                   <span className="print-label">FINAL CNT:</span>
                   <div className="print-val" style={{ flex: 1, textAlign: "center", fontWeight: 600 }}>
-                    {job.finalCnt != null ? job.finalCnt : ""}
+                    {job.finalCnt != null ? job.finalCnt : "\u00A0"}
                   </div>
                 </div>
               </div>
@@ -326,29 +326,19 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
 
             {/* 5. Production Process & Outsource Rate Ledger (Freight Always Last) */}
             <div className="print-box">
-              <div
-                style={{
-                  background: "#f3f4f6",
-                  borderBottom: "1.4px solid #1f2937",
-                  padding: "5px 8px",
-                  fontSize: "9.5px",
-                  fontWeight: 800,
-                  letterSpacing: "0.05em",
-                  color: "#1f2937",
-                }}
-              >
+              <div className="print-tbl-hdr">
                 PRODUCTION PROCESS &amp; OUTSOURCE RATE LEDGER
               </div>
               <table>
                 <thead>
-                  <tr style={{ background: "#fafafa" }}>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "left", fontSize: "9.5px", width: "21%" }}>PROCESS</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "left", fontSize: "9.5px", width: "22%" }}>SUPPLIER</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "center", fontSize: "9.5px", width: "13%" }}>SIZE</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "9.5px", width: "7.5%" }}>QTY.</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "9.5px", width: "8%" }}>RATE</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "9.5px", width: "10.5%" }}>AMOUNT</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "right", fontSize: "9.5px", width: "18%" }}>PREV. RATE &amp; DATE</th>
+                  <tr>
+                    <th className="print-tbl-th" style={{ textAlign: "left", width: "23%" }}>PROCESS</th>
+                    <th className="print-tbl-th" style={{ textAlign: "left", width: "20%" }}>SUPPLIER</th>
+                    <th className="print-tbl-th" style={{ textAlign: "center", width: "13%" }}>SIZE</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "7.5%" }}>QTY.</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "8%" }}>RATE</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "10.5%" }}>AMOUNT</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "18%" }}>PREV. RATE &amp; DATE</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -416,25 +406,25 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
 
                     return rows.map((row) => (
                       <tr key={row.key}>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontWeight: 600, fontSize: "10.5px" }}>
+                        <td className="print-tbl-td" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
                           {row.processName}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontSize: "10.5px" }}>
+                        <td className="print-tbl-td">
                           {row.supplier}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 4px", fontSize: "10px", textAlign: "center", fontFamily: "monospace", whiteSpace: "nowrap" }}>
+                        <td className="print-tbl-td" style={{ fontSize: "9.5px", textAlign: "center", fontFamily: "monospace", whiteSpace: "nowrap" }}>
                           {row.sizeLw}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 5px", fontSize: "10.5px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                        <td className="print-tbl-td" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                           {row.calcMode === "fixed" ? "—" : (row.qty ?? "")}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 5px", fontSize: "10.5px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                        <td className="print-tbl-td" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                           {row.rate != null ? Number(row.rate).toFixed(2) : ""}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 5px", fontSize: "10.5px", textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                        <td className="print-tbl-td" style={{ textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                           {row.amount ? Number(row.amount).toFixed(2) : ""}
                         </td>
-                        <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontSize: "9.5px", textAlign: "right", color: "#4b5563", whiteSpace: "nowrap" }}>
+                        <td className="print-tbl-td" style={{ fontSize: "9px", textAlign: "right", color: "#4b5563", whiteSpace: "nowrap" }}>
                           {row.prevRate}
                         </td>
                       </tr>
@@ -442,57 +432,57 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
                   })()}
                 </tbody>
                 <tfoot>
-                  <tr style={{ background: "#fafafa" }}>
-                    <td colSpan={5} style={{ border: "1px solid #374151", padding: "6px 8px", textAlign: "right", fontSize: "10.5px", fontWeight: 800 }}>
+                  <tr>
+                    <td colSpan={5} className="print-tbl-foot" style={{ textAlign: "right", fontWeight: 800 }}>
                       TOTAL PROCESS AMOUNT:
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 5px", textAlign: "right", fontSize: "11.5px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+                    <td className="print-tbl-foot" style={{ textAlign: "right", fontSize: "11px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
                       {totalProc.toFixed(2)}
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 6px" }} />
+                    <td className="print-tbl-foot" />
                   </tr>
                 </tfoot>
               </table>
             </div>
 
             {/* 6. Merged Final Supply + Challan + Packets + Bill + Status Box */}
-            <div className="print-box" style={{ padding: "8px 10px" }}>
+            <div className="print-box print-specs-box">
               {/* Row 1: Final Supply, Supply Rate, Prev Rate */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: "12px", marginBottom: "7px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: "12px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">FINAL SUPPLY:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.finalSupply ?? ""}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>{job.finalSupply ?? "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">SUPPLY RATE:</span>
                   <div className="print-val" style={{ flex: 1, fontWeight: 700 }}>
-                    {job.supplyRate ? `₹${Number(job.supplyRate).toFixed(2)}` : ""}
+                    {job.supplyRate ? `₹${Number(job.supplyRate).toFixed(2)}` : "\u00A0"}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">PREV. RATE &amp; DT:</span>
-                  <div className="print-val" style={{ flex: 1, fontSize: "10.5px", color: "#4b5563" }}>{job.prevSupplyRate}</div>
+                  <div className="print-val" style={{ flex: 1, fontSize: "10.5px", color: "#4b5563" }}>{job.prevSupplyRate || "\u00A0"}</div>
                 </div>
               </div>
 
               {/* Row 2: Challan No., Challan Date, Job Status */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: "12px", marginBottom: "7px" }}>
+              <div className="print-specs-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: "12px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">CHALLAN NO.:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 600, whiteSpace: "nowrap" }}>{job.challanNo || ""}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 600, whiteSpace: "nowrap" }}>{job.challanNo || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">CHALLAN DATE:</span>
-                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{formatDisplayDate(job.challanDate || "")}</div>
+                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{formatDisplayDate(job.challanDate || "") || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">JOB STATUS:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 600 }}>{job.jobStatus}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 600 }}>{job.jobStatus || "\u00A0"}</div>
                 </div>
               </div>
 
               {/* Row 3: Packets 2 x 3 Breakdown */}
-              <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginBottom: "7px", fontSize: "10px" }}>
+              <div className="print-specs-row" style={{ display: "flex", alignItems: "baseline", gap: "6px", fontSize: "10px" }}>
                 <span className="print-label">PACKETS:</span>
                 <div style={{ flex: 1, display: "flex", alignItems: "baseline", gap: "3px", flexWrap: "wrap" }}>
                   {packetSlots.map((slot, idx) => (
@@ -515,95 +505,83 @@ export function PrintJobOrderModal({ job, onClose }: Props) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: "12px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">BILL NO.:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 600, whiteSpace: "nowrap" }}>{job.billNo}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 600, whiteSpace: "nowrap" }}>{job.billNo || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">BILL DATE:</span>
-                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{formatDisplayDate(job.billDate)}</div>
+                  <div className="print-val" style={{ flex: 1, whiteSpace: "nowrap" }}>{formatDisplayDate(job.billDate) || "\u00A0"}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}>
                   <span className="print-label">BILL STATUS:</span>
-                  <div className="print-val" style={{ flex: 1, fontWeight: 600 }}>{job.billStatus}</div>
+                  <div className="print-val" style={{ flex: 1, fontWeight: 600 }}>{job.billStatus || "\u00A0"}</div>
                 </div>
               </div>
             </div>
 
             {/* 7. Material & Stock Ledger (Particulars) */}
             <div className="print-box">
-              <div
-                style={{
-                  background: "#f3f4f6",
-                  borderBottom: "1.4px solid #1f2937",
-                  padding: "5px 8px",
-                  fontSize: "9.5px",
-                  fontWeight: 800,
-                  letterSpacing: "0.05em",
-                  color: "#1f2937",
-                  display: "flex",
-                  justifyContent: "space-between",
-                }}
-              >
+              <div className="print-tbl-hdr" style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>MATERIAL &amp; STOCK LEDGER (PARTICULARS)</span>
                 {job.stockPrintingPlace && <span style={{ fontWeight: 600 }}>PRESS: {job.stockPrintingPlace}</span>}
               </div>
               <table>
                 <thead>
-                  <tr style={{ background: "#fafafa" }}>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "left", fontSize: "9.5px", width: "22%" }}>PARTICULARS</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "right", fontSize: "9.5px", width: "12%" }}>SHEETS</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "left", fontSize: "9.5px", width: "30%" }}>MATERIAL / TYPE</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "center", fontSize: "9.5px", width: "12%" }}>SIZE</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "9.5px", width: "10%" }}>{weightUnit}</th>
-                    <th style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "center", fontSize: "9.5px", width: "14%" }}>DATE</th>
+                  <tr>
+                    <th className="print-tbl-th" style={{ textAlign: "left", width: "22%" }}>PARTICULARS</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "12%" }}>SHEETS</th>
+                    <th className="print-tbl-th" style={{ textAlign: "left", width: "30%" }}>MATERIAL / TYPE</th>
+                    <th className="print-tbl-th" style={{ textAlign: "center", width: "12%" }}>SIZE</th>
+                    <th className="print-tbl-th" style={{ textAlign: "right", width: "10%" }}>{weightUnit}</th>
+                    <th className="print-tbl-th" style={{ textAlign: "center", width: "14%" }}>DATE</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontWeight: 600, fontSize: "10.5px" }}>Opening Stock</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "right", fontSize: "10.5px", fontVariantNumeric: "tabular-nums" }}>
+                    <td className="print-tbl-td" style={{ fontWeight: 600 }}>Opening Stock</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {job.stockOpening ? job.stockOpening : ""}
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontSize: "10.5px" }}>{job.materialName}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "center", fontSize: "10px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "10.5px" }}>{job.gsm || ""}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "center", fontSize: "10px", color: "#6b7280" }}></td>
+                    <td className="print-tbl-td">{job.materialName}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center", fontSize: "9.5px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right" }}>{job.gsm || ""}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center", color: "#6b7280" }}></td>
                   </tr>
                   <tr>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontWeight: 600, fontSize: "10.5px" }}>Purchase / Inward</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "right", fontSize: "10.5px", fontVariantNumeric: "tabular-nums" }}>
+                    <td className="print-tbl-td" style={{ fontWeight: 600 }}>Purchase / Inward</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {job.stockInward ? job.stockInward : ""}
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontSize: "10.5px" }}>{job.materialName}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "center", fontSize: "10px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "10.5px" }}>{job.gsm || ""}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "center", fontSize: "10.5px" }}>{formatDisplayDate(job.stockInwardDate || "")}</td>
+                    <td className="print-tbl-td">{job.materialName}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center", fontSize: "9.5px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right" }}>{job.gsm || ""}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center" }}>{formatDisplayDate(job.stockInwardDate || "")}</td>
                   </tr>
                   <tr>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontWeight: 600, fontSize: "10.5px" }}>Issued to Machine</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "right", fontSize: "10.5px", fontVariantNumeric: "tabular-nums" }}>
+                    <td className="print-tbl-td" style={{ fontWeight: 600 }}>Issued to Machine</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {job.sheets ? job.sheets : ""}
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", fontSize: "10.5px" }}>{job.materialName}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "center", fontSize: "10px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 5px", textAlign: "right", fontSize: "10.5px" }}>{job.gsm || ""}</td>
-                    <td style={{ border: "1px solid #374151", padding: "5.5px 6px", textAlign: "center", fontSize: "10.5px" }}>{formatDisplayDate(job.stockIssuedDate || job.orderDate)}</td>
+                    <td className="print-tbl-td">{job.materialName}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center", fontSize: "9.5px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "right" }}>{job.gsm || ""}</td>
+                    <td className="print-tbl-td" style={{ textAlign: "center" }}>{formatDisplayDate(job.stockIssuedDate || job.orderDate)}</td>
                   </tr>
-                  <tr style={{ background: "#fafafa", fontWeight: 700 }}>
-                    <td style={{ border: "1px solid #374151", padding: "6px 6px", fontSize: "10.5px" }}>Closing Stock</td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 6px", textAlign: "right", fontSize: "10.5px", fontVariantNumeric: "tabular-nums" }}>
+                  <tr>
+                    <td className="print-tbl-foot">Closing Stock</td>
+                    <td className="print-tbl-foot" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {(job.stockOpening || 0) + (job.stockInward || 0) - (job.sheets || 0)}
                     </td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 6px", fontSize: "10.5px" }}>{job.materialName}</td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 5px", textAlign: "center", fontSize: "10px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 5px", textAlign: "right", fontSize: "10.5px" }}>{job.gsm || ""}</td>
-                    <td style={{ border: "1px solid #374151", padding: "6px 6px", textAlign: "center", fontSize: "10.5px" }}></td>
+                    <td className="print-tbl-foot">{job.materialName}</td>
+                    <td className="print-tbl-foot" style={{ textAlign: "center", fontSize: "9.5px", fontFamily: "monospace" }}>{job.materialSizeLw}</td>
+                    <td className="print-tbl-foot" style={{ textAlign: "right" }}>{job.gsm || ""}</td>
+                    <td className="print-tbl-foot" style={{ textAlign: "center" }}></td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             {/* 8. Signatory Footer */}
-            <div style={{ marginTop: "50px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "28px", textAlign: "center" }}>
+            <div className="print-sign-footer">
               <div style={{ borderTop: "1px solid #374151", paddingTop: "4px", fontSize: "9.5px", fontWeight: 700, color: "#4b5563" }}>
                 PREPARED BY (JOB CLERK)
               </div>

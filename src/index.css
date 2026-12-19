@@ -83,9 +83,62 @@
   color: #111827;
 }
 
+.print-meta-td {
+  padding: 5px 10px;
+}
+
+.print-specs-box {
+  padding: 8px 10px;
+  font-size: 11px;
+}
+
+.print-specs-row {
+  margin-bottom: 7px;
+}
+
+.print-tbl-hdr {
+  background: #f3f4f6;
+  border-bottom: 1.4px solid #1f2937;
+  padding: 4px 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #1f2937;
+}
+
+.print-tbl-th {
+  border: 1px solid #374151;
+  padding: 4.5px 6px;
+  font-size: 9.5px;
+  background: #fafafa;
+}
+
+.print-tbl-td {
+  border: 1px solid #374151;
+  padding: 4.5px 6px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.print-tbl-foot {
+  border: 1px solid #374151;
+  padding: 5px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #fafafa;
+}
+
+.print-sign-footer {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 28px;
+  text-align: center;
+}
+
 @page {
   size: A4 portrait;
-  margin: 8mm 7mm 6mm 7mm;
+  margin: 6mm 6mm 6mm 6mm;
 }
 
 @media print {
@@ -126,7 +179,7 @@
 
   .print-sheet {
     border: none !important;
-    padding: 3mm 0 0 14mm !important;
+    padding: 0 0 0 12mm !important;
     margin: 0 !important;
     max-width: 100% !important;
     min-height: 0 !important;
@@ -135,10 +188,54 @@
     break-after: avoid !important;
   }
 
+  .print-box {
+    margin-bottom: 5px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-meta-td {
+    padding: 3.5px 8px !important;
+  }
+
+  .print-specs-box {
+    padding: 6px 9px !important;
+  }
+
+  .print-specs-row {
+    margin-bottom: 5px !important;
+  }
+
+  .print-tbl-hdr {
+    padding: 3px 7px !important;
+  }
+
+  .print-tbl-th {
+    padding: 3px 5px !important;
+    font-size: 9px !important;
+  }
+
+  .print-tbl-td {
+    padding: 3px 5px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+  }
+
+  .print-tbl-foot {
+    padding: 3.5px 5px !important;
+    font-size: 10px !important;
+  }
+
+  .print-sign-footer {
+    margin-top: 34px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
   .print-punch-mark {
-    position: fixed !important;
+    position: absolute !important;
     left: 2mm !important;
-    top: 141.5mm !important;
+    top: 50% !important;
     transform: translateY(-50%) !important;
   }
 }
