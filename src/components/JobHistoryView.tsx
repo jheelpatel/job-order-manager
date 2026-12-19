@@ -25,7 +25,9 @@ function StatusBadge({ value }: { value: string }) {
       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
       : value === "In Progress"
         ? "bg-amber-50 text-amber-700 border-amber-200"
-        : "bg-rose-50 text-rose-700 border-rose-200";
+        : value === "On Hold"
+          ? "bg-violet-50 text-violet-700 border-violet-200"
+          : "bg-rose-50 text-rose-700 border-rose-200";
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${cls}`}>
       {value}
@@ -215,6 +217,7 @@ export function JobHistoryView({
               <option value="ALL">All Billing</option>
               <option value="Bill Pending">Bill Pending</option>
               <option value="Billed">Billed</option>
+              <option value="On Hold">On Hold</option>
             </select>
           </div>
         </div>

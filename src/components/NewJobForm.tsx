@@ -1152,6 +1152,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 >
                   <option value="Bill Pending">Bill Pending</option>
                   <option value="Billed">Billed</option>
+                  <option value="On Hold">On Hold</option>
                 </select>
               </div>
               <div>

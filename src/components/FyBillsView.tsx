@@ -56,8 +56,10 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
 
   const billedRows = rows.filter((r) => r.billStatus === "Billed");
   const pendingRows = rows.filter((r) => r.billStatus === "Bill Pending");
+  const onHoldRows = rows.filter((r) => r.billStatus === "On Hold");
   const totalBilledValue = billedRows.reduce((s, r) => s + calcBillAmount(r), 0);
   const totalPendingValue = pendingRows.reduce((s, r) => s + calcBillAmount(r), 0);
+  const totalOnHoldValue = onHoldRows.reduce((s, r) => s + calcBillAmount(r), 0);
   const totalProcessCost = rows.reduce((s, r) => s + jobProcessTotal(r), 0);
 
   function exportCsv() {
@@ -113,7 +115,7 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
   return (
     <div className="space-y-5">
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Orders in FY {fyStartYear}–{String(fyStartYear + 1).slice(-2)}</div>
           <div className="text-2xl font-bold tabular-nums mt-1 text-slate-900">{rows.length}</div>
@@ -125,6 +127,10 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Bill Pending ({pendingRows.length})</div>
           <div className="text-xl font-bold tabular-nums mt-1 text-rose-600">{formatCurrency(totalPendingValue)}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+          <div className="text-xs text-slate-500">On Hold ({onHoldRows.length})</div>
+          <div className="text-xl font-bold tabular-nums mt-1 text-violet-600">{formatCurrency(totalOnHoldValue)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Total Process Cost</div>
@@ -161,9 +167,10 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
             onChange={(e) => setBillStatus(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:border-indigo-500"
           >
-            <option value="ALL">All (Billed + Pending)</option>
+            <option value="ALL">All Bill Statuses</option>
             <option value="Billed">Billed Only</option>
             <option value="Bill Pending">Bill Pending Only</option>
+            <option value="On Hold">On Hold Only</option>
           </select>
         </div>
 
@@ -239,7 +246,9 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
                         className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                           r.billStatus === "Billed"
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-rose-50 text-rose-700 border-rose-200"
+                            : r.billStatus === "On Hold"
+                              ? "bg-violet-50 text-violet-700 border-violet-200"
+                              : "bg-rose-50 text-rose-700 border-rose-200"
                         }`}
                       >
                         {r.billStatus}

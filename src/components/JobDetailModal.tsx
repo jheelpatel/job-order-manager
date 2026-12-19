@@ -137,6 +137,7 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
                   >
                     <option value="Bill Pending">Bill Pending</option>
                     <option value="Billed">Billed</option>
+                    <option value="On Hold">On Hold</option>
                   </select>
                 </div>
                 <div className="flex-1 min-w-[110px]">
