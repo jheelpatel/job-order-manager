@@ -153,3 +153,62 @@ export function calcPacketsTotal(slots: PacketSlot[]): number {
     return sum;
   }, 0);
 }
+
+/** Computes closing stock balance: opening + inward - issued */
+export function calcClosingStock(opening: number, inward: number, issued: number): number {
+  return (Number(opening) || 0) + (Number(inward) || 0) - (Number(issued) || 0);
+}
+
+/** Computes billable amount for an order: (finalSupply ?? reqQty) * supplyRate */
+export function calcBillAmount(job: Pick<JobOrder, "finalSupply" | "reqQty" | "supplyRate">): number {
+  const qty = job.finalSupply ?? job.reqQty ?? 0;
+  return Number((qty * (Number(job.supplyRate) || 0)).toFixed(2));
+}
+
+export interface FyBillsSummary {
+  totalOrders: number;
+  billedCount: number;
+  billedValue: number;
+  pendingCount: number;
+  pendingValue: number;
+  onHoldCount: number;
+  onHoldValue: number;
+  totalProcessCost: number;
+}
+
+/** Aggregates counts and totals for FY Bills view */
+export function summarizeFyBills(jobs: JobOrder[]): FyBillsSummary {
+  let billedCount = 0;
+  let billedValue = 0;
+  let pendingCount = 0;
+  let pendingValue = 0;
+  let onHoldCount = 0;
+  let onHoldValue = 0;
+  let totalProcessCost = 0;
+
+  for (const job of jobs) {
+    const amt = calcBillAmount(job);
+    totalProcessCost += jobProcessTotal(job);
+    if (job.billStatus === "Billed") {
+      billedCount += 1;
+      billedValue += amt;
+    } else if (job.billStatus === "On Hold") {
+      onHoldCount += 1;
+      onHoldValue += amt;
+    } else {
+      pendingCount += 1;
+      pendingValue += amt;
+    }
+  }
+
+  return {
+    totalOrders: jobs.length,
+    billedCount,
+    billedValue: Number(billedValue.toFixed(2)),
+    pendingCount,
+    pendingValue: Number(pendingValue.toFixed(2)),
+    onHoldCount,
+    onHoldValue: Number(onHoldValue.toFixed(2)),
+    totalProcessCost: Number(totalProcessCost.toFixed(2)),
+  };
+}

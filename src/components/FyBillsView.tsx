@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileSpreadsheet, Printer, Eye, Search, Calendar } from "lucide-react";
 import type { JobOrder } from "../types";
 import { api } from "../lib/api";
-import { formatCurrency, formatDisplayDate, jobProcessTotal } from "../lib/calc";
+import { calcBillAmount, formatCurrency, formatDisplayDate, jobProcessTotal, summarizeFyBills } from "../lib/calc";
 
 interface Props {
   onViewJob: (job: JobOrder) => void;
@@ -21,11 +21,6 @@ export function getCurrentIndianFyStartYear(): number {
 function formatFyLabel(startYear: number): string {
   const endShort = String(startYear + 1).slice(-2);
   return `FY ${startYear}–${endShort} (1 Apr ${startYear} – 31 Mar ${startYear + 1})`;
-}
-
-function calcBillAmount(job: JobOrder): number {
-  const qty = job.finalSupply ?? job.reqQty ?? 0;
-  return Number((qty * (job.supplyRate || 0)).toFixed(2));
 }
 
 function escapeCsv(val: string | number | null | undefined): string {
@@ -54,13 +49,14 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
     loadBills();
   }, [loadBills]);
 
-  const billedRows = rows.filter((r) => r.billStatus === "Billed");
-  const pendingRows = rows.filter((r) => r.billStatus === "Bill Pending");
-  const onHoldRows = rows.filter((r) => r.billStatus === "On Hold");
-  const totalBilledValue = billedRows.reduce((s, r) => s + calcBillAmount(r), 0);
-  const totalPendingValue = pendingRows.reduce((s, r) => s + calcBillAmount(r), 0);
-  const totalOnHoldValue = onHoldRows.reduce((s, r) => s + calcBillAmount(r), 0);
-  const totalProcessCost = rows.reduce((s, r) => s + jobProcessTotal(r), 0);
+  const fySummary = summarizeFyBills(rows);
+  const billedCount = fySummary.billedCount;
+  const pendingCount = fySummary.pendingCount;
+  const onHoldCount = fySummary.onHoldCount;
+  const totalBilledValue = fySummary.billedValue;
+  const totalPendingValue = fySummary.pendingValue;
+  const totalOnHoldValue = fySummary.onHoldValue;
+  const totalProcessCost = fySummary.totalProcessCost;
 
   function exportCsv() {
     const headers = [
@@ -121,15 +117,15 @@ export function FyBillsView({ onViewJob, onPrintJob, refreshTrigger }: Props) {
           <div className="text-2xl font-bold tabular-nums mt-1 text-slate-900">{rows.length}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="text-xs text-slate-500">Billed ({billedRows.length})</div>
+          <div className="text-xs text-slate-500">Billed ({billedCount})</div>
           <div className="text-xl font-bold tabular-nums mt-1 text-emerald-600">{formatCurrency(totalBilledValue)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="text-xs text-slate-500">Bill Pending ({pendingRows.length})</div>
+          <div className="text-xs text-slate-500">Bill Pending ({pendingCount})</div>
           <div className="text-xl font-bold tabular-nums mt-1 text-rose-600">{formatCurrency(totalPendingValue)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="text-xs text-slate-500">On Hold ({onHoldRows.length})</div>
+          <div className="text-xs text-slate-500">On Hold ({onHoldCount})</div>
           <div className="text-xl font-bold tabular-nums mt-1 text-violet-600">{formatCurrency(totalOnHoldValue)}</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">

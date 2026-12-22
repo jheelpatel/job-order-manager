@@ -1,11 +1,12 @@
 {
   "name": "job-order-manager",
   "private": true,
-  "version": "0.1.25",
+  "version": "0.1.26",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "node --experimental-strip-types --test src/lib/logic.test.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },

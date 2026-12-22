@@ -3,6 +3,7 @@ import { Sparkles, Save, RotateCcw, Plus, Trash2 } from "lucide-react";
 import type { CalcMode, FormSuggestions, JobOrder, JobProcess } from "../types";
 import { api } from "../lib/api";
 import {
+  calcClosingStock,
   calcPacketsTotal,
   calcProcessAmount,
   DEFAULT_PROCESSES,
@@ -17,6 +18,8 @@ import {
   parsePackets,
   serializePackets,
 } from "../lib/calc";
+import { AutoCompleteInput } from "./AutoCompleteInput";
+import { DimInput } from "./DimInput";
 
 const STANDARD_PROCESS_NAMES = new Set(
   DEFAULT_PROCESSES.map((d) => d.processName.toLowerCase())
@@ -26,7 +29,6 @@ function isStandardProcess(p: JobProcess, idx: number): boolean {
   if (idx === LAMINATION_INDEX) return true;
   return STANDARD_PROCESS_NAMES.has(p.processName.trim().toLowerCase());
 }
-import { DimInput } from "./DimInput";
 
 export type FormMode = "new" | "backfill";
 
@@ -275,6 +277,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
   const [matchedPrev, setMatchedPrev] = useState<JobOrder | null>(null);
   const [lastAppliedId, setLastAppliedId] = useState<number | null>(null);
   const [pressOverridden, setPressOverridden] = useState(Boolean(editingJob?.stockPrintingPlace));
+  const [inwardOverridden, setInwardOverridden] = useState(Boolean(editingJob));
   const [liveOpeningStock, setLiveOpeningStock] = useState<number>(editingJob?.stockOpening ?? 0);
   const [dirty, setDirty] = useState(Boolean(initialClone));
   const [suggestions, setSuggestions] = useState<FormSuggestions>({
@@ -295,6 +298,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
   const [error, setError] = useState("");
 
   const isEditing = Boolean(editingJob?.id);
+  const isBackfill = mode === "backfill";
 
   useEffect(() => {
     let active = true;
@@ -331,6 +335,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         setDirty(false);
       }
       setPressOverridden(false);
+      setInwardOverridden(false);
       setMatchedPrev(null);
     });
     return () => {
@@ -351,8 +356,14 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
   }, [offsetSupplier, pressOverridden]);
 
   // Auto-lookup live Opening Stock from SQLite for (Printing Place + Material + Size + GSM)
+  // Skipped in Backfill (historical) mode where opening stock is always 0.
   useEffect(() => {
     if (isEditing) return;
+    if (isBackfill) {
+      setLiveOpeningStock(0);
+      setForm((prev) => (prev.stockOpening === 0 ? prev : { ...prev, stockOpening: 0 }));
+      return;
+    }
     const place = (form.stockPrintingPlace || offsetSupplier).trim();
     if (!place || !form.materialName.trim() || !form.materialSizeLw.trim()) {
       setLiveOpeningStock(0);
@@ -367,7 +378,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         });
     }, 200);
     return () => clearTimeout(timer);
-  }, [isEditing, form.stockPrintingPlace, offsetSupplier, form.materialName, form.materialSizeLw, form.gsm]);
+  }, [isEditing, isBackfill, form.stockPrintingPlace, offsetSupplier, form.materialName, form.materialSizeLw, form.gsm]);
 
   // Only look up older jobs when the user explicitly enters a Job Number (and not while editing)
   useEffect(() => {
@@ -397,6 +408,9 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
       const next = { ...prev, [key]: val };
       if (key === "sheets" || key === "part") {
         next.printQty = (Number(next.sheets) || 0) * (Number(next.part) || 1);
+      }
+      if (key === "sheets" && isBackfill && !inwardOverridden) {
+        next.stockInward = Number(val) || 0;
       }
       if (key === "jobSizeLw" && typeof val === "string") {
         const oldSize = prev.jobSizeLw.trim();
@@ -550,6 +564,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
     setSuggestedJobNo(nextJobNo);
     setForm(buildEmptyJob(nextSerialNo, mode));
     setPressOverridden(false);
+    setInwardOverridden(false);
     setMatchedPrev(null);
     setLastAppliedId(null);
     setError("");
@@ -598,7 +613,8 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
   }
 
   const totalProcessAmount = form.processes.reduce((s, p) => s + (p.amount || 0), 0);
-  const isBackfill = mode === "backfill";
+  const effectiveOpeningStock = isBackfill ? 0 : liveOpeningStock;
+  const closingStock = calcClosingStock(effectiveOpeningStock, form.stockInward || 0, form.sheets || 0);
 
   return (
     <form
@@ -703,7 +719,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">
               Job No. * <span className="text-[10px] text-slate-400">(Reusable)</span>
@@ -724,16 +740,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               value={form.proCode}
               onChange={(e) => setField("proCode", e.target.value)}
               placeholder="e.g. 304"
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">Batch No.</label>
-            <input
-              type="text"
-              value={form.batchNo || ""}
-              onChange={(e) => setField("batchNo", e.target.value)}
-              placeholder="e.g. B-12"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono"
             />
           </div>
@@ -807,27 +813,22 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">Party Name (Client) *</label>
-            <input
-              list="clients-datalist"
+            <AutoCompleteInput
               required
               value={form.partyName}
-              onChange={(e) => setField("partyName", e.target.value)}
+              onChange={(v) => setField("partyName", v)}
+              options={clients}
               placeholder="e.g. Royal Kitchenwares LLP"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
-            <datalist id="clients-datalist">
-              {clients.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </div>
           <div>
             <label className="block text-xs text-slate-500 mb-1">Job Name *</label>
-            <input
-              list="job-names-datalist"
+            <AutoCompleteInput
               required
               value={form.jobName}
-              onChange={(e) => setField("jobName", e.target.value)}
+              onChange={(v) => setField("jobName", v)}
+              options={suggestions.jobNames}
               placeholder="e.g. Plain Slicer Box"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
@@ -837,42 +838,38 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
             <label className="block text-xs text-slate-500 mb-1">Color</label>
-            <input
-              type="text"
-              list="colors-datalist"
+            <AutoCompleteInput
               value={form.colorSpec}
-              onChange={(e) => setField("colorSpec", e.target.value)}
+              onChange={(v) => setField("colorSpec", v)}
+              options={suggestions.colors}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
           </div>
           <div>
             <label className="block text-xs text-slate-500 mb-1">Special Color</label>
-            <input
-              type="text"
-              list="sp-colors-datalist"
+            <AutoCompleteInput
               value={form.spColor}
-              onChange={(e) => setField("spColor", e.target.value)}
+              onChange={(v) => setField("spColor", v)}
+              options={suggestions.specialColors}
               placeholder="Pantone / Spot"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
           </div>
           <div>
             <label className="block text-xs text-slate-500 mb-1">Material</label>
-            <input
-              type="text"
-              list="materials-datalist"
+            <AutoCompleteInput
               value={form.materialName}
-              onChange={(e) => setField("materialName", e.target.value)}
+              onChange={(v) => setField("materialName", v)}
+              options={suggestions.materials}
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
           </div>
           <div>
             <label className="block text-xs text-slate-500 mb-1">Paper Supplier</label>
-            <input
-              type="text"
-              list="paper-suppliers-datalist"
+            <AutoCompleteInput
               value={form.paperSupplier}
-              onChange={(e) => setField("paperSupplier", e.target.value)}
+              onChange={(v) => setField("paperSupplier", v)}
+              options={suggestions.paperSuppliers}
               placeholder="JK@Yashvi"
               className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs"
             />
@@ -1211,7 +1208,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           </button>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto lg:overflow-visible">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
@@ -1237,7 +1234,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 const procSupplierOptions =
                   suggestions.processSuppliersByName[procKey] ??
                   (isCustom ? suggestions.processSuppliers : []);
-                const supplierListId = `proc-sup-list-${idx}`;
 
                 return (
                   <tr key={idx} className={isLamDisabled ? "opacity-50" : ""}>
@@ -1310,11 +1306,10 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                           </div>
                         </div>
                       ) : isCustom ? (
-                        <input
-                          type="text"
-                          list="custom-processes-datalist"
+                        <AutoCompleteInput
                           value={p.processName}
-                          onChange={(e) => updateProcess(idx, { processName: e.target.value })}
+                          onChange={(v) => updateProcess(idx, { processName: v })}
+                          options={suggestions.customProcesses}
                           placeholder="e.g. Spot UV, Foil Stamping..."
                           className="w-full min-w-[160px] px-2 py-1 rounded border border-indigo-300 text-xs font-medium"
                         />
@@ -1323,20 +1318,14 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                       )}
                     </td>
                     <td className="py-1.5 px-1">
-                      <input
-                        type="text"
-                        list={supplierListId}
+                      <AutoCompleteInput
                         disabled={isLamDisabled}
                         value={p.supplier}
-                        onChange={(e) => updateProcess(idx, { supplier: e.target.value })}
+                        onChange={(v) => updateProcess(idx, { supplier: v })}
+                        options={procSupplierOptions}
                         placeholder="Supplier / Vendor"
                         className="w-full px-2 py-1 rounded border border-slate-300 text-xs disabled:bg-slate-100"
                       />
-                      <datalist id={supplierListId}>
-                        {procSupplierOptions.map((v) => (
-                          <option key={v} value={v} />
-                        ))}
-                      </datalist>
                     </td>
                     <td className="py-1.5 px-1">
                       <DimInput
@@ -1425,29 +1414,32 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
       </div>
 
       {/* Section 4: Material & Stock Ledger (Auto-Synced) */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xs">
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 rounded-t-xl flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
               4. Material &amp; Stock Ledger (Particulars)
             </h3>
             <p className="text-[11px] text-slate-400">
-              Auto-synced from Section 2 (Material, Size, GSM, Sheets) &amp; Offset Printing supplier
+              {isBackfill
+                ? "Historical order: Opening Stock is omitted (0); Purchase / Inward auto-matches Issued to Machine."
+                : "Auto-synced from Section 2 (Material, Size, GSM, Sheets) & Offset Printing supplier"}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <label className="text-[11px] font-medium text-slate-500">Offsite Printing Place:</label>
-            <input
-              type="text"
-              list="printing-places-datalist"
-              value={form.stockPrintingPlace || ""}
-              onChange={(e) => {
-                setPressOverridden(true);
-                setField("stockPrintingPlace", e.target.value);
-              }}
-              placeholder="e.g. Uline Multi print"
-              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs font-medium w-48"
-            />
+            <div className="w-48">
+              <AutoCompleteInput
+                value={form.stockPrintingPlace || ""}
+                onChange={(v) => {
+                  setPressOverridden(true);
+                  setField("stockPrintingPlace", v);
+                }}
+                options={suggestions.printingPlaces}
+                placeholder="e.g. Uline Multi print"
+                className="w-full px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs font-medium"
+              />
+            </div>
             {pressOverridden && offsetSupplier && (
               <button
                 type="button"
@@ -1463,7 +1455,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto lg:overflow-visible">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
@@ -1476,18 +1468,20 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              <tr>
-                <td className="py-2 px-4 font-semibold text-slate-800">Opening Stock</td>
-                <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-slate-700">
-                  {liveOpeningStock.toLocaleString("en-IN")}
-                </td>
-                <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
-                <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
-                <td className="py-2 px-3 text-right tabular-nums text-slate-600">
-                  {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
-                </td>
-                <td className="py-2 px-4 text-[11px] text-slate-400">Auto from ledger</td>
-              </tr>
+              {!isBackfill && (
+                <tr>
+                  <td className="py-2 px-4 font-semibold text-slate-800">Opening Stock</td>
+                  <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums text-slate-700">
+                    {effectiveOpeningStock.toLocaleString("en-IN")}
+                  </td>
+                  <td className="py-2 px-3 text-slate-600">{form.materialName || "—"}</td>
+                  <td className="py-2 px-3 font-mono text-slate-600">{form.materialSizeLw || "—"}</td>
+                  <td className="py-2 px-3 text-right tabular-nums text-slate-600">
+                    {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
+                  </td>
+                  <td className="py-2 px-4 text-[11px] text-slate-400">Auto from ledger</td>
+                </tr>
+              )}
               <tr>
                 <td className="py-2 px-4 font-semibold text-slate-800">Purchase / Inward</td>
                 <td className="py-1.5 px-3 text-right">
@@ -1495,7 +1489,10 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                     type="number"
                     min={0}
                     value={form.stockInward || ""}
-                    onChange={(e) => setField("stockInward", Number(e.target.value) || 0)}
+                    onChange={(e) => {
+                      setInwardOverridden(true);
+                      setField("stockInward", Number(e.target.value) || 0);
+                    }}
                     placeholder="0"
                     className="w-24 px-2 py-1 rounded border border-slate-300 text-right font-mono text-xs tabular-nums"
                   />
@@ -1536,7 +1533,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
               <tr className="bg-slate-50 font-bold">
                 <td className="py-2.5 px-4 text-slate-900">Closing Stock</td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-sm text-slate-900">
-                  {(liveOpeningStock + (form.stockInward || 0) - (form.sheets || 0)).toLocaleString("en-IN")}
+                  {closingStock.toLocaleString("en-IN")}
                 </td>
                 <td className="py-2.5 px-3 text-slate-700">{form.materialName || "—"}</td>
                 <td className="py-2.5 px-3 font-mono text-slate-700">{form.materialSizeLw || "—"}</td>
@@ -1544,7 +1541,7 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                   {form.gsm ? `${form.gsm} ${form.gsmUnit || "GSM"}` : "—"}
                 </td>
                 <td className="py-2.5 px-4 text-[11px]">
-                  {liveOpeningStock + (form.stockInward || 0) - (form.sheets || 0) < 0 ? (
+                  {closingStock < 0 ? (
                     <span className="text-rose-600">Shortage</span>
                   ) : (
                     <span className="text-emerald-600">Auto-updated on save</span>
@@ -1581,35 +1578,6 @@ export const NewJobForm = forwardRef<NewJobFormHandle, Props>(function NewJobFor
                 : "Save Job Order"}
         </button>
       </div>
-
-      {/* Auto-complete Datalists (Strictly scoped per field) */}
-      <datalist id="job-names-datalist">
-        {suggestions.jobNames.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="colors-datalist">
-        {suggestions.colors.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="sp-colors-datalist">
-        {suggestions.specialColors.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="materials-datalist">
-        {suggestions.materials.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="paper-suppliers-datalist">
-        {suggestions.paperSuppliers.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="printing-places-datalist">
-        {suggestions.printingPlaces.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="mat-sizes-datalist">
-        {suggestions.materialSizes.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="job-sizes-datalist">
-        {suggestions.jobSizes.map((v) => <option key={v} value={v} />)}
-      </datalist>
-      <datalist id="custom-processes-datalist">
-        {suggestions.customProcesses.map((v) => <option key={v} value={v} />)}
-      </datalist>
     </form>
   );
 });

@@ -120,11 +120,12 @@ export function JobHistoryView({
 
   const inProgressCount = visibleJobs.filter((j) => j.jobStatus === "In Progress").length;
   const billPendingCount = visibleJobs.filter((j) => j.billStatus === "Bill Pending").length;
+  const onHoldCount = visibleJobs.filter((j) => j.billStatus === "On Hold").length;
 
   return (
     <div className="space-y-5">
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
           <div className="text-xs text-slate-500">Matching Orders</div>
           <div className="text-2xl font-bold tabular-nums mt-1 text-slate-900">{visibleJobs.length}</div>
@@ -133,14 +134,36 @@ export function JobHistoryView({
           <div className="text-xs text-slate-500">Saved Clients</div>
           <div className="text-2xl font-bold tabular-nums mt-1 text-indigo-600">{clients.length}</div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        <button
+          type="button"
+          onClick={() => onJobStatusFilterChange(jobStatusFilter === "In Progress" ? "ALL" : "In Progress")}
+          className={`text-left bg-white border rounded-xl p-4 shadow-xs transition cursor-pointer ${
+            jobStatusFilter === "In Progress" ? "border-amber-400 ring-2 ring-amber-100" : "border-slate-200 hover:border-amber-300"
+          }`}
+        >
           <div className="text-xs text-slate-500">In Progress</div>
           <div className="text-2xl font-bold tabular-nums mt-1 text-amber-600">{inProgressCount}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        </button>
+        <button
+          type="button"
+          onClick={() => onBillStatusFilterChange(billStatusFilter === "Bill Pending" ? "ALL" : "Bill Pending")}
+          className={`text-left bg-white border rounded-xl p-4 shadow-xs transition cursor-pointer ${
+            billStatusFilter === "Bill Pending" ? "border-rose-400 ring-2 ring-rose-100" : "border-slate-200 hover:border-rose-300"
+          }`}
+        >
           <div className="text-xs text-slate-500">Bills Pending</div>
           <div className="text-2xl font-bold tabular-nums mt-1 text-rose-600">{billPendingCount}</div>
-        </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => onBillStatusFilterChange(billStatusFilter === "On Hold" ? "ALL" : "On Hold")}
+          className={`text-left bg-white border rounded-xl p-4 shadow-xs transition cursor-pointer ${
+            billStatusFilter === "On Hold" ? "border-violet-400 ring-2 ring-violet-100" : "border-slate-200 hover:border-violet-300"
+          }`}
+        >
+          <div className="text-xs text-slate-500">On Hold</div>
+          <div className="text-2xl font-bold tabular-nums mt-1 text-violet-600">{onHoldCount}</div>
+        </button>
       </div>
 
       {/* Search & Filters */}

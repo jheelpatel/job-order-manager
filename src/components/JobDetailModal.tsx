@@ -55,7 +55,6 @@ export function JobDetailModal({ job, onClose, onEdit, onPrint, onClone, onUpdat
             </h3>
             <p className="text-xs text-slate-500">
               {job.partyName} • Date: {formatDisplayDate(job.orderDate)} • Serial #{job.serialNo || "—"} • Pro Code: {job.proCode || "—"}
-              {job.batchNo ? ` • Batch: ${job.batchNo}` : ""}
               {job.orderRate ? ` • Mfg. Rate: ₹${Number(job.orderRate).toFixed(2)}` : ""}
             </p>
           </div>
